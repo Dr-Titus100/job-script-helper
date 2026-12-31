@@ -1,3 +1,68 @@
 # Slurm script helper
 
-Write a correct Slurm batch script from plain choices, with an explanation for every line.
+A web page that writes a correct Slurm batch script from plain choices: how many CPUs or GPUs, how much memory, how long, which software and where the output goes. Every line of the script comes with a short explanation, and the page warns about common mistakes before you submit.
+
+It runs fully in the browser. Nothing you type is sent anywhere, and nothing is stored.
+
+## What it does
+
+- A form grouped into Cluster, Basics, Resources, Software, Output and email, and Job array.
+- A live script preview with colour. Hover over a line, or tap it, to see what it does.
+- An option to write the explanations into the script as comments.
+- Copy, download as `job.sh`, and a share link that keeps the settings in the URL.
+- Presets for any Slurm cluster and for Boise State's Borah.
+- Checks for the mistakes that cost new users a day in the queue:
+  1. a GPU asked for on a CPU partition
+  2. more memory than a node has, or so close to it that the job never starts
+  3. a partition name that does not exist
+  4. a time limit above the partition limit, or a zero time limit
+  5. tasks mixed up with CPUs per task
+  6. more cores than a node has
+  7. Python, R or MPI used without loading a module or conda environment
+  8. a log folder that does not exist, which makes the job fail with no log
+  9. array tasks that all write to one log file
+  10. more nodes or GPUs than the partition allows
+
+  It also catches smaller things, such as an email address with no events picked, and notes when a partition can stop and requeue jobs.
+
+## Run it
+
+You need Node 22 or newer.
+
+```bash
+npm install
+npm run dev        # http://localhost:5173
+```
+
+## Checks
+
+```bash
+npm run build      # type check, then build into dist/
+npm run check:copy # house style check on the built page and the presets
+npm test           # unit tests for the generator and the checks
+npx playwright test  # browser tests on desktop and phone sizes
+```
+
+The unit tests compare generated scripts with the reference scripts in `tests/fixtures/`, character for character.
+
+## Host it
+
+`npm run build` writes a static site to `dist/` with relative paths, so the folder works from any web host or from a subfolder of another site. Once the repository is public, GitHub Pages can serve it for free.
+
+## Add your cluster
+
+Each cluster is one JSON file in `src/presets/`. See [CONTRIBUTING.md](CONTRIBUTING.md) for the format and the steps.
+
+## Presets still to verify
+
+The Borah preset comes from the Boise State Research Computing docs, checked on 2026-12-31:
+[scheduling](https://hpc.boisestate.edu/en/latest/scheduling/) and [hardware](https://hpc.boisestate.edu/en/latest/hpc_resources/).
+
+- [ ] Run `sinfo -o "%P %c %m %G %l"` on Borah and compare it with `src/presets/borah.json`.
+- [ ] Confirm the GPU type names for `--gres`. The docs show `L40`. The names `V100`, `A30`, `P100` and `RTX8000` are a guess until checked with `sinfo -o "%G"`.
+- [ ] Fill in memory for the A30 and RTX8000 nodes, which the docs do not list.
+- [ ] Submit one small generated script on Borah to confirm it runs.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

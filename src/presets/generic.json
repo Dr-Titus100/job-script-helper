@@ -1,0 +1,11 @@
+{
+  "id": "generic",
+  "name": "Any Slurm cluster",
+  "checked": "2026-12-31",
+  "sources": ["https://slurm.schedmd.com/sbatch.html"],
+  "defaultPartition": "",
+  "accountRequired": false,
+  "moduleHints": [],
+  "notes": "This preset knows no partition limits, so it checks only the mistakes that apply on every cluster. Run sinfo on your cluster to see its partitions, and sinfo -o \"%P %c %m %G %l\" to see cores, memory, GPUs and time limits.",
+  "partitions": []
+}

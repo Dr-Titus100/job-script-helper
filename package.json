@@ -1,0 +1,23 @@
+{
+  "name": "slurm-script-helper",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Write a correct Slurm batch script from plain choices, with an explanation for every line and warnings for common mistakes.",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 4173 --strictPort",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "check:copy": "node scripts/check-copy.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@types/node": "^22.20.8",
+    "typescript": "~6.0.3",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}
