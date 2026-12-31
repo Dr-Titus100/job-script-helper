@@ -1,0 +1,135 @@
+import { describe, expect, it } from 'vitest';
+import { arraySize, validate } from '../../src/lib/validate';
+import { defaultForm, getPreset } from '../../src/lib/presets';
+import type { JobForm } from '../../src/lib/types';
+import { CASES } from './cases';
+
+const borah = getPreset('borah');
+const generic = getPreset('generic');
+const base: JobForm = { ...defaultForm('borah'), modules: 'borah-base' };
+const ids = (form: Partial<JobForm>, preset = borah) => validate({ ...base, ...form }, preset).map((w) => w.id);
+
+describe('reference cases', () => {
+  it('raise no errors', () => {
+    for (const [name, form] of Object.entries(CASES)) {
+      const errors = validate(form, getPreset(form.cluster)).filter((w) => w.severity === 'error');
+      expect(errors, name).toEqual([]);
+    }
+  });
+
+  it('the default form only warns about loading Python', () => {
+    expect(validate(defaultForm('borah'), borah).map((w) => w.id)).toEqual(['software-not-loaded']);
+  });
+});
+
+describe('the top mistakes', () => {
+  it('1. GPU on a CPU partition', () => {
+    expect(ids({ gpus: 1 })).toContain('gpu-on-cpu-partition');
+  });
+
+  it('2. memory above what a node has', () => {
+    expect(ids({ memGB: 500 })).toContain('mem-over-node');
+    expect(validate({ ...base, memGB: 500 }, borah).find((w) => w.id === 'mem-over-node')?.message).toContain('bigmem');
+    expect(ids({ memMode: 'per-cpu', memGB: 8, cpusPerTask: 48 })).toContain('mem-over-node');
+  });
+
+  it('3. memory right at the node limit', () => {
+    expect(ids({ memGB: 190 })).toContain('mem-near-node');
+    expect(ids({ memGB: 180 })).not.toContain('mem-near-node');
+  });
+
+  it('4. wrong partition name', () => {
+    expect(ids({ partition: 'bsudfg' })).toContain('partition-unknown');
+    expect(ids({ partition: 'whatever' }, generic)).not.toContain('partition-unknown');
+  });
+
+  it('5. time above the partition limit', () => {
+    expect(ids({ partition: 'short', days: 8 })).toContain('time-over-limit');
+    expect(ids({ days: 28, hours: 0 })).not.toContain('time-over-limit');
+    expect(ids({ days: 0, hours: 0, minutes: 0 })).toContain('time-zero');
+  });
+
+  it('6. tasks mixed up with CPUs per task', () => {
+    expect(ids({ ntasks: 8 })).toContain('tasks-vs-cpus');
+    expect(ids({ ntasks: 8, command: 'srun ./app' })).not.toContain('tasks-vs-cpus');
+    expect(ids({ nodes: 2, ntasks: 2 })).toContain('nodes-without-launcher');
+  });
+
+  it('7. more cores than a node has', () => {
+    expect(ids({ cpusPerTask: 64 })).toContain('cores-over-node');
+    expect(ids({ nodes: 2, ntasks: 96, command: 'srun ./app' })).not.toContain('cores-over-node');
+  });
+
+  it('8. software not loaded', () => {
+    expect(ids({ modules: '' })).toContain('software-not-loaded');
+    expect(ids({ modules: '', condaEnv: 'env' })).not.toContain('software-not-loaded');
+    expect(ids({ command: 'mpirun ./a.out', ntasks: 4 })).toContain('mpi-not-loaded');
+  });
+
+  it('9. log folder that does not exist', () => {
+    expect(ids({ output: 'logs/%j.out' })).toContain('folder-logs');
+    expect(ids({ output: 'run-%j.out' }).some((id) => id.startsWith('folder-'))).toBe(false);
+  });
+
+  it('10. array tasks writing to one file', () => {
+    expect(ids({ arrayEnabled: true, output: 'out.txt' })).toContain('array-output-shared');
+    expect(ids({ arrayEnabled: true })).not.toContain('array-output-shared');
+    expect(ids({ arrayEnabled: true, arraySpec: '1-x' })).toContain('array-invalid');
+  });
+});
+
+describe('other checks', () => {
+  it('GPU limits and types', () => {
+    expect(ids({ partition: 'gpu', gpus: 0 })).toContain('gpu-partition-no-gpu');
+    expect(ids({ partition: 'gpu-v100', gpus: 4 })).toContain('gpus-over-node');
+    expect(ids({ partition: 'gpu', gpus: 1, gpuType: 'A100' })).toContain('gpu-type-unknown');
+    expect(ids({ partition: 'gpu', gpus: 1 })).toContain('gpu-type-mixed');
+    expect(ids({ partition: 'gpu-l40', gpus: 1, gpuType: 'L40' })).toContain('gpu-type-not-needed');
+  });
+
+  it('node limits per user', () => {
+    expect(ids({ partition: 'bigmem', nodes: 2, ntasks: 2, command: 'srun ./a' })).toContain('nodes-over-limit');
+    expect(ids({ nodes: 9, ntasks: 9, command: 'srun ./a' })).toContain('nodes-over-limit');
+  });
+
+  it('tasks below nodes', () => {
+    expect(ids({ nodes: 3, ntasks: 2 })).toContain('tasks-below-nodes');
+  });
+
+  it('email', () => {
+    expect(ids({ mailUser: 'me@example.edu' })).toContain('mail-no-type');
+    expect(ids({ mailTypes: ['FAIL'] })).toContain('mail-no-user');
+    expect(ids({ mailTypes: ['FAIL'], mailUser: 'not-an-email' })).toContain('mail-invalid');
+  });
+
+  it('preemptable partitions get a note', () => {
+    expect(ids({ partition: 'short' })).toContain('preemptable');
+  });
+
+  it('a bare cd', () => {
+    expect(ids({ command: 'cd\npython run.py' })).toContain('cd-home');
+    expect(ids({ command: 'cd ~\npython run.py' })).toContain('cd-home');
+    expect(ids({ command: 'cd work\npython run.py' })).not.toContain('cd-home');
+  });
+
+  it('empty command', () => {
+    expect(ids({ command: '  \n# only a comment\n' })).toContain('command-missing');
+  });
+
+  it('errors come first', () => {
+    const list = validate({ ...base, gpus: 1, partition: 'short', mailUser: 'x@y.z' }, borah);
+    const order = list.map((w) => w.severity);
+    expect(order).toEqual([...order].sort((a, b) => ['error', 'warning', 'note'].indexOf(a) - ['error', 'warning', 'note'].indexOf(b)));
+  });
+});
+
+describe('arraySize', () => {
+  it('counts tasks', () => {
+    expect(arraySize('1-10')).toBe(10);
+    expect(arraySize('1-100%10')).toBe(100);
+    expect(arraySize('1,3,5')).toBe(3);
+    expect(arraySize('0-20:5')).toBe(5);
+    expect(arraySize('5-1')).toBeNull();
+    expect(arraySize('a')).toBeNull();
+  });
+});

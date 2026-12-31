@@ -1,0 +1,48 @@
+# Adding a cluster preset
+
+A preset tells the page which partitions a cluster has and what their limits are, so it can warn before a job is submitted. Each preset is one JSON file in `src/presets/`.
+
+## Steps
+
+1. Copy `src/presets/borah.json` to `src/presets/<your-cluster>.json`.
+2. Fill in the fields below from your cluster's public docs, then check them with `sinfo -o "%P %c %m %G %l"`.
+3. Add the file to the `PRESETS` list in `src/lib/presets.ts`.
+4. Run `npm test` and `npm run build`, then open a pull request.
+
+## Fields
+
+| Field | Meaning |
+|---|---|
+| `id` | Short name used in share links, such as `borah` |
+| `name` | Name shown in the menu |
+| `checked` | Date you checked the values, as YYYY-MM-DD |
+| `sources` | Links to the pages the values come from |
+| `reportUrl` | Optional link where people report an outdated preset |
+| `defaultPartition` | Partition picked first |
+| `defaultTime` | Time limit the cluster applies when a script gives none |
+| `accountRequired` | `true` if every job must name an account |
+| `moduleHints` | Modules shown as quick picks |
+| `notes` | One or two sentences shown under the preset |
+| `partitions` | One entry per partition, described below |
+
+Each partition has:
+
+| Field | Meaning |
+|---|---|
+| `name` | Partition name exactly as Slurm knows it |
+| `kind` | `cpu` or `gpu` |
+| `coresPerNode` | Cores on the largest node, or `null` if unknown |
+| `memPerNodeGB` | Memory in GB on the largest node, or `null` if unknown |
+| `gpusPerNode` | GPUs on the node with the most, `0` for CPU partitions |
+| `gpuTypes` | GPU type names for `--gres=gpu:TYPE:N` when the partition mixes types, otherwise `[]` |
+| `maxNodesPerUser` | Most nodes one user may hold, or `null` for no limit |
+| `maxTime` | Longest time limit, as `D-HH:MM:SS` |
+| `preemptable` | `true` if jobs here can be stopped and requeued |
+| `mixedNodes` | `true` if the nodes differ from each other |
+| `notes` | One sentence about the partition |
+
+When nodes in a partition differ, give the largest values. The checks then flag only requests that no node could meet. Use `null` when you are not sure, so the page skips that check instead of giving a wrong warning.
+
+## Writing style
+
+Notes, explanations and warnings use short, plain sentences, with no em dashes and no semicolons. `npm run check:copy` and the unit tests check this.

@@ -1,0 +1,95 @@
+import { expect, test } from '@playwright/test';
+
+test.beforeEach(async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto('/');
+  await expect(page.locator('#script .line').first()).toHaveText(/#!\/bin\/bash/);
+  expect(errors).toEqual([]);
+});
+
+test('starts with a working Borah script', async ({ page }) => {
+  const script = page.locator('#script');
+  await expect(script).toContainText('#SBATCH --partition=bsudfq');
+  await expect(script).toContainText('#SBATCH --time=01:00:00');
+  await expect(page.locator('#warnings .w-error')).toHaveCount(0);
+});
+
+test('updates the script as the form changes', async ({ page }) => {
+  await page.fill('[name=cpusPerTask]', '8');
+  await page.fill('[name=hours]', '30');
+  await expect(page.locator('#script')).toContainText('--cpus-per-task=8');
+  await expect(page.locator('#script')).toContainText('--time=1-06:00:00');
+  await expect(page.locator('#script')).toContainText('export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK');
+});
+
+test('warns about a GPU on a CPU partition and too much memory', async ({ page }) => {
+  await page.fill('[name=gpus]', '1');
+  await page.fill('[name=memGB]', '500');
+  const warnings = page.locator('#warnings');
+  await expect(warnings.locator('[data-id="gpu-on-cpu-partition"]')).toBeVisible();
+  await expect(warnings.locator('[data-id="mem-over-node"]')).toContainText('bigmem');
+});
+
+test('offers GPU types on a mixed GPU partition', async ({ page }) => {
+  await page.selectOption('#partition-select', 'gpu');
+  await page.fill('[name=gpus]', '2');
+  await page.selectOption('#gpu-type-select', 'L40');
+  await expect(page.locator('#script')).toContainText('--gres=gpu:L40:2');
+  await expect(page.locator('#warnings .w-error')).toHaveCount(0);
+});
+
+test('explains a line when it is tapped', async ({ page }) => {
+  await page.locator('#script .line', { hasText: '--mem=' }).click();
+  await expect(page.locator('#explain')).toContainText('Asks for 4 GB of memory on each node');
+});
+
+test('generic preset takes a typed partition', async ({ page }) => {
+  await page.selectOption('#cluster', 'generic');
+  await expect(page.locator('#partition-text')).toBeVisible();
+  await page.fill('#partition-text', 'compute');
+  await expect(page.locator('#script')).toContainText('--partition=compute');
+});
+
+test('job array adds the array line and the example command', async ({ page }) => {
+  await page.check('[name=arrayEnabled]');
+  await page.fill('[name=arraySpec]', '1-20%5');
+  await page.locator('summary', { hasText: 'Example' }).click();
+  await page.click('#use-array-example');
+  const script = page.locator('#script');
+  await expect(script).toContainText('#SBATCH --array=1-20%5');
+  await expect(script).toContainText('--output=slurm-%A_%a.out');
+  await expect(script).toContainText('sed -n "${SLURM_ARRAY_TASK_ID}p" files.txt');
+});
+
+test('comments switch writes explanations into the script', async ({ page }) => {
+  await page.check('[name=commentLines]');
+  await expect(page.locator('#script')).toContainText('# Sends the job to the "bsudfq" partition');
+});
+
+test('download gives job.sh with the script', async ({ page }) => {
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#download')]);
+  expect(download.suggestedFilename()).toBe('job.sh');
+  const path = await download.path();
+  const fs = await import('node:fs');
+  expect(fs.readFileSync(path, 'utf8')).toMatch(/^#!\/bin\/bash\n#SBATCH --job-name=my-job\n/);
+});
+
+test('share link restores the settings', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
+  await page.fill('[name=jobName]', 'shared-run');
+  await page.selectOption('#partition-select', 'bigmem');
+  await page.click('#share');
+  await expect(page).toHaveURL(/#s=/);
+  const url = page.url();
+  const other = await context.newPage();
+  await other.goto(url);
+  await expect(other.locator('#script')).toContainText('--job-name=shared-run');
+  await expect(other.locator('#script')).toContainText('--partition=bigmem');
+});
+
+test('page fits a phone screen', async ({ page }) => {
+  const width = await page.evaluate(() => document.documentElement.scrollWidth);
+  const viewport = page.viewportSize()!.width;
+  expect(width).toBeLessThanOrEqual(viewport);
+});

@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Slurm script helper</title>
+    <meta
+      name="description"
+      content="Write a Slurm batch script from plain choices. Every line comes with an explanation, and common mistakes show up before you submit."
+    />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23143d59'/%3E%3Cpath d='M9 11l5 5-5 5M16 22h7' stroke='%23f4b860' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="wrap">
+        <h1>Slurm script helper</h1>
+        <p class="lede">
+          Pick what your job needs and get a batch script you can submit with <code>sbatch</code>. Tap any line of
+          the script to see what it does. Everything runs in your browser, so nothing you type leaves this page.
+        </p>
+        <a class="jump" href="#preview-title">See the script</a>
+      </div>
+    </header>
+
+    <main class="wrap layout">
+      <form id="job-form" class="form" novalidate>
+        <fieldset>
+          <legend>Cluster</legend>
+          <label class="field">
+            <span>Cluster preset</span>
+            <select name="cluster" id="cluster"></select>
+          </label>
+          <div id="preset-info" class="preset-info"></div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Basics</legend>
+          <div class="grid-2">
+            <label class="field">
+              <span>Job name</span>
+              <input name="jobName" type="text" autocomplete="off" spellcheck="false" />
+            </label>
+            <label class="field">
+              <span>Account <small id="account-hint">(if your cluster uses one)</small></span>
+              <input name="account" type="text" autocomplete="off" spellcheck="false" />
+            </label>
+          </div>
+          <label class="field">
+            <span>Partition</span>
+            <select name="partition" id="partition-select"></select>
+            <input name="partition" id="partition-text" type="text" autocomplete="off" spellcheck="false" placeholder="such as compute or gpu" />
+          </label>
+          <p id="partition-info" class="hint"></p>
+        </fieldset>
+
+        <fieldset>
+          <legend>Resources</legend>
+          <div class="grid-3">
+            <label class="field">
+              <span>Nodes</span>
+              <input name="nodes" type="number" min="1" step="1" inputmode="numeric" />
+            </label>
+            <label class="field">
+              <span>Tasks</span>
+              <input name="ntasks" type="number" min="1" step="1" inputmode="numeric" />
+            </label>
+            <label class="field">
+              <span>CPUs per task</span>
+              <input name="cpusPerTask" type="number" min="1" step="1" inputmode="numeric" />
+            </label>
+          </div>
+          <p class="hint">
+            Most jobs need 1 node and 1 task. A program that uses threads needs more CPUs per task. Only MPI programs
+            need more tasks.
+          </p>
+          <div class="grid-2">
+            <label class="field">
+              <span>Memory in GB</span>
+              <input name="memGB" type="number" min="0" step="any" inputmode="decimal" />
+            </label>
+            <label class="field">
+              <span>Memory is counted</span>
+              <select name="memMode">
+                <option value="per-node">per node</option>
+                <option value="per-cpu">per CPU</option>
+              </select>
+            </label>
+          </div>
+          <div class="grid-2">
+            <label class="field">
+              <span>GPUs per node</span>
+              <input name="gpus" type="number" min="0" step="1" inputmode="numeric" />
+            </label>
+            <label class="field" id="gpu-type-field">
+              <span>GPU type</span>
+              <select name="gpuType" id="gpu-type-select"></select>
+              <input name="gpuType" id="gpu-type-text" type="text" autocomplete="off" spellcheck="false" placeholder="any" />
+            </label>
+          </div>
+          <div class="field">
+            <span id="time-label">Time limit</span>
+            <div class="grid-3" role="group" aria-labelledby="time-label">
+              <label class="inline"><input name="days" type="number" min="0" step="1" inputmode="numeric" /> days</label>
+              <label class="inline"><input name="hours" type="number" min="0" step="1" inputmode="numeric" /> hours</label>
+              <label class="inline"><input name="minutes" type="number" min="0" step="1" inputmode="numeric" /> minutes</label>
+            </div>
+          </div>
+          <label class="check">
+            <input name="exclusive" type="checkbox" />
+            <span>Reserve whole nodes for this job</span>
+          </label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Software</legend>
+          <label class="field">
+            <span>Modules to load <small>(one per line)</small></span>
+            <textarea name="modules" rows="2" spellcheck="false" autocomplete="off"></textarea>
+          </label>
+          <div id="module-hints" class="chips" aria-label="Common modules"></div>
+          <label class="field">
+            <span>Conda environment <small>(leave empty if you use none)</small></span>
+            <input name="condaEnv" type="text" autocomplete="off" spellcheck="false" />
+          </label>
+          <label class="field">
+            <span>Command to run</span>
+            <textarea name="command" rows="3" spellcheck="false" autocomplete="off"></textarea>
+          </label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Output and email</legend>
+          <div class="grid-2">
+            <label class="field">
+              <span>Output file</span>
+              <input name="output" type="text" autocomplete="off" spellcheck="false" id="output-input" />
+            </label>
+            <label class="field">
+              <span>Error file <small>(empty means the output file)</small></span>
+              <input name="error" type="text" autocomplete="off" spellcheck="false" />
+            </label>
+          </div>
+          <div class="field">
+            <span id="mail-label">Email me when the job</span>
+            <div class="checks" role="group" aria-labelledby="mail-label">
+              <label class="check"><input name="mailTypes" type="checkbox" value="BEGIN" /> <span>starts</span></label>
+              <label class="check"><input name="mailTypes" type="checkbox" value="END" /> <span>ends</span></label>
+              <label class="check"><input name="mailTypes" type="checkbox" value="FAIL" /> <span>fails</span></label>
+            </div>
+          </div>
+          <label class="field">
+            <span>Email address</span>
+            <input name="mailUser" type="email" autocomplete="email" spellcheck="false" />
+          </label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Job array</legend>
+          <label class="check">
+            <input name="arrayEnabled" type="checkbox" />
+            <span>Run this script many times, once per number</span>
+          </label>
+          <div id="array-details" hidden>
+            <label class="field">
+              <span>Task numbers</span>
+              <input name="arraySpec" type="text" autocomplete="off" spellcheck="false" placeholder="1-10" />
+            </label>
+            <p class="hint">
+              <code>1-10</code> runs ten tasks. <code>1,4,9</code> runs three. <code>1-100%10</code> runs a hundred
+              with ten at a time. Each task gets its number in <code>$SLURM_ARRAY_TASK_ID</code>.
+            </p>
+            <details class="example">
+              <summary>Example: one input file per task</summary>
+              <p>Put one file name per line in <code>files.txt</code>, then use this as your command.</p>
+              <pre><code>FILE=$(sed -n "${SLURM_ARRAY_TASK_ID}p" files.txt)
+python analyse.py "$FILE"</code></pre>
+              <button type="button" class="btn small" id="use-array-example">Use this command</button>
+            </details>
+          </div>
+        </fieldset>
+
+        <button type="button" class="btn ghost" id="reset">Start over</button>
+      </form>
+
+      <section class="preview" aria-labelledby="preview-title">
+        <div class="preview-sticky">
+          <div class="preview-head">
+            <h2 id="preview-title">Your script</h2>
+            <div class="actions">
+              <button type="button" class="btn" id="copy">Copy</button>
+              <button type="button" class="btn" id="download">Download job.sh</button>
+              <button type="button" class="btn" id="share">Copy share link</button>
+            </div>
+          </div>
+          <div id="warnings" class="warnings" aria-live="polite"></div>
+          <label class="check comment-toggle">
+            <input name="commentLines" type="checkbox" form="job-form" />
+            <span>Put the explanations in the script as comments</span>
+          </label>
+          <div class="code" id="script" role="list" aria-label="Script lines. Select a line to see what it does."></div>
+          <div class="explain" id="explain" aria-live="polite">
+            <p class="explain-empty">Hover over a line, or tap it, to see what it does.</p>
+          </div>
+          <p class="submit-hint">
+            Save the script on the cluster, then run <code>sbatch job.sh</code>. Check it with <code>squeue --me</code>.
+          </p>
+          <p id="status" class="status" role="status"></p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer wrap">
+      <p>
+        Free and open source. Presets can go out of date, so check the limits with <code>sinfo</code> on your
+        cluster. <a href="https://github.com/Dr-Titus100/slurm-script-helper">Source and presets on GitHub</a>.
+      </p>
+    </footer>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

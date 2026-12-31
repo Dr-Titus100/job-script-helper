@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import { EXPLAIN } from '../../src/lib/explain';
+import { validate } from '../../src/lib/validate';
+import { defaultForm, getPreset } from '../../src/lib/presets';
+import type { JobForm } from '../../src/lib/types';
+import { CASES } from './cases';
+
+const BANNED = /[\u2014;]/;
+
+// Forms that between them trigger every rule in the validator.
+const TRIGGERS: Partial<JobForm>[] = [
+  { jobName: 'a b', partition: 'nope' },
+  { partition: '' },
+  { nodes: 0, ntasks: 0, cpusPerTask: 0 },
+  { nodes: 3, ntasks: 2 },
+  { nodes: 2, ntasks: 4 },
+  { cpusPerTask: 64, memGB: 500, gpus: 1 },
+  { memMode: 'per-cpu', memGB: 4, cpusPerTask: 47 },
+  { memGB: 0 },
+  { memGB: -1, gpus: -1 },
+  { partition: 'gpu', gpus: 0 },
+  { partition: 'gpu-v100', gpus: 3, gpuType: 'V100' },
+  { partition: 'gpu', gpus: 1, gpuType: 'A100' },
+  { partition: 'gpu', gpus: 1 },
+  { days: 0, hours: 0, minutes: 0 },
+  { partition: 'short', days: 9 },
+  { arrayEnabled: true, arraySpec: 'x', output: 'logs/out.txt', error: 'err/e.txt' },
+  { output: 'out.txt' },
+  { mailTypes: ['END'] },
+  { mailUser: 'nope' },
+  { command: '' },
+  { command: 'cd\nmpirun ./a', ntasks: 4 },
+  { exclusive: true },
+  { partition: 'bigmem', nodes: 2, ntasks: 2, command: 'srun ./a' },
+];
+
+describe('house style', () => {
+  it('explanations have no em dashes or semicolons', () => {
+    for (const form of Object.values(CASES)) {
+      for (const [key, fn] of Object.entries(EXPLAIN)) {
+        expect(fn(form), key).not.toMatch(BANNED);
+      }
+    }
+  });
+
+  it('warnings have no em dashes or semicolons', () => {
+    const seen = new Set<string>();
+    for (const preset of [getPreset('borah'), getPreset('generic')]) {
+      for (const t of TRIGGERS) {
+        for (const w of validate({ ...defaultForm(preset.id), ...t }, preset)) {
+          seen.add(w.id.startsWith('folder-') ? 'folder' : w.id);
+          expect(w.message, w.id).not.toMatch(BANNED);
+        }
+      }
+    }
+    expect(seen.size).toBeGreaterThanOrEqual(30);
+  });
+});

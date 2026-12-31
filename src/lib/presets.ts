@@ -1,0 +1,49 @@
+import type { JobForm, Partition, Preset } from './types';
+import generic from '../presets/generic.json';
+import borah from '../presets/borah.json';
+
+/**
+ * Every cluster preset the page offers. To add a cluster, put a JSON file
+ * in src/presets/ and add it to this list. CONTRIBUTING.md has the steps.
+ */
+export const PRESETS: Preset[] = [generic as Preset, borah as Preset];
+
+export function getPreset(id: string): Preset {
+  return PRESETS.find((p) => p.id === id) ?? PRESETS[0];
+}
+
+export function getPartition(preset: Preset, name: string): Partition | undefined {
+  return preset.partitions.find((p) => p.name === name);
+}
+
+/** The form a new visitor starts with. */
+export function defaultForm(presetId = 'borah'): JobForm {
+  const preset = getPreset(presetId);
+  return {
+    cluster: preset.id,
+    jobName: 'my-job',
+    account: '',
+    partition: preset.defaultPartition,
+    nodes: 1,
+    ntasks: 1,
+    cpusPerTask: 1,
+    memMode: 'per-node',
+    memGB: 4,
+    gpus: 0,
+    gpuType: '',
+    days: 0,
+    hours: 1,
+    minutes: 0,
+    exclusive: false,
+    arrayEnabled: false,
+    arraySpec: '1-10',
+    output: '',
+    error: '',
+    mailTypes: [],
+    mailUser: '',
+    modules: '',
+    condaEnv: '',
+    command: 'python my_script.py',
+    commentLines: false,
+  };
+}
