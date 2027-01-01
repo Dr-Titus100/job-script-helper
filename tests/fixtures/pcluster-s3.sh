@@ -13,11 +13,12 @@ echo "Job $SLURM_JOB_ID started on $(hostname) at $(date)"
 
 export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK
 
-aws s3 sync "s3://my-lab-data/inputs/" "inputs/"
-mkdir -p "results"
+aws s3 sync "s3://my-lab-data/inputs/" "inputs/" || { echo "Could not copy the input from S3" >&2; exit 1; }
+export RESULTS_DIR="results"
+mkdir -p "$RESULTS_DIR"
 
-python simulate.py --in inputs/ --out results/
+python simulate.py --in inputs/ --out "$RESULTS_DIR"
 
 status=$?
-aws s3 sync "results/" "s3://my-lab-data/results/job-$SLURM_JOB_ID/"
+aws s3 sync "$RESULTS_DIR/" "s3://my-lab-data/results/job-$SLURM_JOB_ID/" || status=$?
 exit $status

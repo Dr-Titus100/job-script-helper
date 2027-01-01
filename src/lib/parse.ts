@@ -41,8 +41,8 @@ const COMMANDS: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^(?:mpirun|mpiexec)\b/, () => 'Starts the program as MPI processes across the job\'s tasks.'],
   [/^cd\s*$/, () => 'Moves to your home folder.'],
   [/^cd\s+(.+)$/, (m) => `Moves to the folder ${m[1]}.`],
-  [/^aws\s+s3\s+sync\s+"?(s3:\/\/\S+?)"?\s+"?([^"\s]+)"?$/, (m) => `Copies the S3 folder ${m[1]} into ${m[2]}. sync skips files that are already there and unchanged.`],
-  [/^aws\s+s3\s+sync\s+"?([^"\s]+)"?\s+"?(s3:\/\/[^"\s]+)"?$/, (m) => `Uploads ${m[1]} to ${m[2]}. sync skips files that S3 already has.`],
+  [/^aws\s+s3\s+sync\s+["']?(s3:\/\/[^"'\s]+)["']?\s+["']?([^"'\s]+)["']?(\s*\|\|.*)?$/, (m) => `Copies the S3 folder ${m[1]} into ${m[2]}. sync skips files that are already there and unchanged.${m[3] ? ' If the copy fails, the part after || runs.' : ''}`],
+  [/^aws\s+s3\s+sync\s+["']?([^"'\s]+)["']?\s+["']?(s3:\/\/[^"'\s]+)["']?(\s*\|\|.*)?$/, (m) => `Uploads ${m[1]} to ${m[2]}. sync skips files that S3 already has.${m[3] ? ' If the upload fails, the part after || runs.' : ''}`],
   [/^aws\s+s3\s+cp\s+"?(s3:\/\/\S+?)"?\s/, (m) => `Copies ${m[1]} from S3 into the job.`],
   [/^aws\s+s3\s+cp\s/, () => 'Copies files to S3.'],
   [/^aws\s+s3\b/, () => 'Works with files in Amazon S3.'],
@@ -341,20 +341,21 @@ function takeS3(form: JobForm, commands: string[], isComment: (c: string) => boo
   const rest = real.slice(start);
   const cand: JobForm = { ...form, s3Enabled: true, s3Input: '', s3Output: '', s3Results: 'results' };
   let i = 0;
-  const inDir = /^aws s3 sync "(s3:\/\/[^"]+\/)" "[^"]+\/"$/.exec(rest[0]?.c ?? '');
-  const inFile = /^aws s3 cp "(s3:\/\/[^"]+)" \.$/.exec(rest[0]?.c ?? '');
+  const inDir = /^aws s3 sync "(s3:\/\/[^"]+\/)" "[^"]+\/" \|\| /.exec(rest[0]?.c ?? '');
+  const inFile = /^aws s3 cp "(s3:\/\/[^"]+)" \. \|\| /.exec(rest[0]?.c ?? '');
   if (inDir || inFile) {
     cand.s3Input = (inDir ?? inFile)![1];
     i = 1;
   }
   const n = rest.length;
+  const dir = /^export RESULTS_DIR="([^"$]+?)(?:\/task-\$SLURM_ARRAY_TASK_ID)?"$/.exec(rest[i]?.c ?? '');
   const out =
-    n - i >= 3 && rest[n - 3].c === 'status=$?' && rest[n - 1].c === 'exit $status'
-      ? /^aws s3 sync "([^"]+)\/" "(s3:\/\/.+?)\/job-\$SLURM_(?:JOB_ID|ARRAY_JOB_ID\/task-\$SLURM_ARRAY_TASK_ID)\/"$/.exec(rest[n - 2].c)
+    dir && n - i >= 5 && rest[n - 3].c === 'status=$?' && rest[n - 1].c === 'exit $status'
+      ? /^aws s3 sync "\$RESULTS_DIR\/" "(s3:\/\/[^"$]+?)\/job-\$SLURM_(?:JOB_ID|ARRAY_JOB_ID\/task-\$SLURM_ARRAY_TASK_ID)\/" \|\| status=\$\?$/.exec(rest[n - 2].c)
       : null;
   if (out) {
-    cand.s3Results = out[1];
-    cand.s3Output = `${out[2]}/`;
+    cand.s3Results = dir![1];
+    cand.s3Output = `${out[1]}/`;
   }
   if (!cand.s3Input && !cand.s3Output) return commands;
   const before = s3Before(cand).map((l) => l.text);

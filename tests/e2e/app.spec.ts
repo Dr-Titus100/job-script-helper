@@ -183,11 +183,11 @@ test('AWS ParallelCluster with S3 copying', async ({ page }) => {
   await expect(page.locator('#warnings [data-id="s3-empty"]')).toBeVisible();
   await page.fill('[name=s3Input]', 's3://my-lab-data/inputs/');
   await page.fill('[name=s3Output]', 's3://my-lab-data/results/');
-  await page.fill('[name=command]', 'python run.py --out results/');
+  await page.fill('[name=command]', 'python run.py --out "$RESULTS_DIR"');
   await expect(script).toContainText('aws s3 sync "s3://my-lab-data/inputs/" "inputs/"');
-  await expect(script).toContainText('aws s3 sync "results/" "s3://my-lab-data/results/job-$SLURM_JOB_ID/"');
+  await expect(script).toContainText('aws s3 sync "$RESULTS_DIR/" "s3://my-lab-data/results/job-$SLURM_JOB_ID/" || status=$?');
   await expect(script).toContainText('exit $status');
-  await page.locator('#script .line', { hasText: 'status=$?' }).click();
+  await page.locator('#script .line', { hasText: /^\s*\d*\s*status=/ }).first().click();
   await expect(page.locator('#explain')).toContainText('exit code');
 
   await page.selectOption('#format', 'lsf');

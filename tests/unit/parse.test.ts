@@ -191,7 +191,7 @@ describe('AWS scripts', () => {
   it('explains the S3 lines', () => {
     const { lines } = explainScript(generateScript(CASES['pcluster-s3']), 'aws-parallelcluster');
     const text = lines.map((l) => `${l.text} => ${l.explain}`).join('\n');
-    expect(text).toContain('aws s3 sync "s3://my-lab-data/inputs/" "inputs/" => Copies the S3 folder');
+    expect(text).toMatch(/aws s3 sync "s3:\/\/my-lab-data\/inputs\/" "inputs\/" \|\| .* => Copies the S3 folder .* If the copy fails/);
     expect(text).toContain('status=$? => Saves the exit code');
   });
 });

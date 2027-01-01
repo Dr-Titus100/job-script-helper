@@ -16,11 +16,12 @@ echo "Array task $SLURM_ARRAY_TASK_ID"
 
 export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK
 
-aws s3 cp "s3://my-lab-models/model.pt" .
-mkdir -p "out"
+aws s3 cp "s3://my-lab-models/model.pt" . || { echo "Could not copy the input from S3" >&2; exit 1; }
+export RESULTS_DIR="out/task-$SLURM_ARRAY_TASK_ID"
+mkdir -p "$RESULTS_DIR"
 
-python predict.py --model model.pt --shard $SLURM_ARRAY_TASK_ID --out out/
+python predict.py --model model.pt --shard $SLURM_ARRAY_TASK_ID --out "$RESULTS_DIR"
 
 status=$?
-aws s3 sync "out/" "s3://my-lab-data/predictions/job-$SLURM_ARRAY_JOB_ID/task-$SLURM_ARRAY_TASK_ID/"
+aws s3 sync "$RESULTS_DIR/" "s3://my-lab-data/predictions/job-$SLURM_ARRAY_JOB_ID/task-$SLURM_ARRAY_TASK_ID/" || status=$?
 exit $status

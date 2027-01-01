@@ -245,8 +245,11 @@ export function validate(form: JobForm, preset: Preset): Warning[] {
     if (input.endsWith('/') && form.arrayEnabled) {
       add('s3-array-input', 'note', 'Every array task downloads the whole input folder. For a big folder, copy only the file each task needs in your command.', 's3Input');
     }
-    if (output && !commands.includes(form.s3Results.trim().replace(/\/+$/, '') || 'results')) {
-      add('s3-results-unused', 'note', `Only files your program writes into ${form.s3Results.trim() || 'results'}/ get uploaded. Make sure your command saves its output there.`, 's3Results');
+    const dir = form.s3Results.trim().replace(/\/+$/, '') || 'results';
+    if (output && form.arrayEnabled && !commands.includes('RESULTS_DIR')) {
+      add('s3-array-results', 'warning', `Array tasks run in the same folder, so they would overwrite each other's results. Save each task's output in "$RESULTS_DIR", which is ${dir}/task-N, a folder for each task. Only that folder gets uploaded.`, 'command');
+    } else if (output && !commands.includes('RESULTS_DIR') && !commands.includes(dir)) {
+      add('s3-results-unused', 'note', `Only files in ${dir}/ get uploaded. Save your output there, or use "$RESULTS_DIR" in your command.`, 's3Results');
     }
     add(
       's3-credentials',

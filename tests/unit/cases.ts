@@ -164,7 +164,7 @@ export const CASES: Record<string, JobForm> = {
     s3Enabled: true,
     s3Input: 's3://my-lab-data/inputs/',
     s3Output: 's3://my-lab-data/results/',
-    command: 'python simulate.py --in inputs/ --out results/',
+    command: 'python simulate.py --in inputs/ --out "$RESULTS_DIR"',
   },
 
   'pcs-gpu-array': {
@@ -182,7 +182,7 @@ export const CASES: Record<string, JobForm> = {
     s3Input: 's3://my-lab-models/model.pt',
     s3Output: 's3://my-lab-data/predictions/',
     s3Results: 'out',
-    command: 'python predict.py --model model.pt --shard $SLURM_ARRAY_TASK_ID --out out/',
+    command: 'python predict.py --model model.pt --shard $SLURM_ARRAY_TASK_ID --out "$RESULTS_DIR"',
   },
 
   'pbs-s3-array': {
@@ -196,6 +196,6 @@ export const CASES: Record<string, JobForm> = {
     arraySpec: '1-4',
     s3Enabled: true,
     s3Output: 's3://my-lab-data/runs/',
-    command: 'python run.py $SLURM_ARRAY_TASK_ID',
+    command: 'python run.py $SLURM_ARRAY_TASK_ID "$RESULTS_DIR"',
   },
 };

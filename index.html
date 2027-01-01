@@ -171,8 +171,10 @@
               </label>
             </div>
             <p class="hint">
-              Each job uploads to its own folder named after the job ID. The nodes need the AWS CLI and permission to use
-              the bucket. On AWS clusters that comes from the instance role, so no keys go in the script.
+              Save your output in <code>"$RESULTS_DIR"</code>. For a job array that is a separate folder for each task.
+              Each job uploads to its own S3 folder named after the job ID, and a failed copy stops the job. The nodes
+              need the AWS CLI and permission to use the bucket. On AWS clusters that comes from the instance role, so no
+              keys go in the script.
             </p>
           </div>
         </fieldset>

@@ -108,17 +108,22 @@ export const EXPLAIN: Record<string, Explainer> = {
     'Reserves whole nodes for this job, so no other job shares them. It can make the wait longer.',
 
   's3-in-file': (f) =>
-    `Copies ${f.s3Input.trim()} from S3 into the job's folder before your command runs.`,
+    `Copies ${f.s3Input.trim()} from S3 into the job's folder before your command runs. If the copy fails, the job stops here, so your program never runs on missing input.`,
 
   's3-in-dir': (f) =>
-    `Copies the S3 folder ${f.s3Input.trim()} into ${s3LocalName(f.s3Input)}/ before your command runs. sync skips files that are already there and unchanged.`,
+    `Copies the S3 folder ${f.s3Input.trim()} into ${s3LocalName(f.s3Input)}/ before your command runs. sync skips files that are already there and unchanged. If the copy fails, the job stops here.`,
 
-  's3-mkdir': (f) => `Makes the ${s3ResultsDir(f)} folder, so your program has a place to write its results.`,
+  's3-results-dir': (f) =>
+    f.arrayEnabled
+      ? `Sets RESULTS_DIR to ${s3ResultsDir(f)}/task-N, a separate folder for each array task, so tasks do not overwrite each other. Save your output in "$RESULTS_DIR".`
+      : `Sets RESULTS_DIR to ${s3ResultsDir(f)}. Save your output in "$RESULTS_DIR" so it gets uploaded.`,
+
+  's3-mkdir': () => 'Makes the results folder, so your program has a place to write its output.',
 
   's3-status': () => 'Saves the exit code of your last command, so the job still shows a failure after the upload.',
 
   's3-out': (f) =>
-    `Uploads ${s3ResultsDir(f)}/ to S3 when your command ends, even if it failed. Each ${f.arrayEnabled ? 'array task gets its own folder, named after the job ID and task number' : 'job gets its own folder, named after its job ID'}, so runs do not overwrite each other.`,
+    `Uploads the results folder to S3 when your command ends, even if it failed. If the upload fails, the job reports a failure too. Each ${f.arrayEnabled ? 'array task gets its own folder, named after the job ID and task number' : 'job gets its own folder, named after its job ID'}, so runs do not overwrite each other.`,
 
   's3-exit': (f) => `Ends the job with your command's exit code, so ${schedulerName(f)} marks a failed run as failed.`,
 
