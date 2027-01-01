@@ -4,6 +4,11 @@ This file lists the changes in each release. The format follows [Keep a Changelo
 
 ## [Unreleased]
 
+### Changed
+- The form now starts on Any cluster instead of Borah. Share links keep the cluster they were made with.
+- Every drop-down shows a small arrow at its right end, so it reads as a menu.
+- The section labels (Cluster, Basics, Resources and the rest) are heavier and a little larger.
+
 ## [0.5.0] - 2027-01-01
 
 ### Added
