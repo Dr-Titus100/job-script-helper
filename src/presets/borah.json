@@ -6,7 +6,7 @@
     "https://hpc.boisestate.edu/en/latest/scheduling/",
     "https://hpc.boisestate.edu/en/latest/hpc_resources/"
   ],
-  "reportUrl": "https://github.com/Dr-Titus100/slurm-script-helper/issues/new?title=Borah%20preset%20is%20out%20of%20date",
+  "reportUrl": "https://github.com/Dr-Titus100/job-script-helper/issues/new?title=Borah%20preset%20is%20out%20of%20date",
   "defaultPartition": "bsudfq",
   "defaultTime": "0-12:00:00",
   "accountRequired": false,

@@ -6,7 +6,7 @@
     "https://docs.rcac.purdue.edu/userguides/anvil/jobs",
     "https://www.rcac.purdue.edu/knowledge/anvil/run/partitions"
   ],
-  "reportUrl": "https://github.com/Dr-Titus100/slurm-script-helper/issues/new?title=Anvil%20preset%20is%20out%20of%20date",
+  "reportUrl": "https://github.com/Dr-Titus100/job-script-helper/issues/new?title=Anvil%20preset%20is%20out%20of%20date",
   "defaultPartition": "shared",
   "accountRequired": true,
   "moduleHints": [

@@ -1,4 +1,6 @@
-# Slurm script helper
+# Job Script Helper
+
+Batch scripts for Slurm, PBS Pro and LSF, explained line by line.
 
 A web page that writes a correct batch script from plain choices: how many CPUs or GPUs, how much memory, how long, which software and where the output goes. It writes Slurm scripts, and the same job as PBS Pro or LSF. Every line comes with a short explanation, and the page warns about common mistakes before you submit. It can also read a script you already have, explain each line and check it.
 
@@ -6,32 +8,51 @@ It runs fully in the browser. Nothing you type is sent anywhere, and nothing is 
 
 ## What it does
 
-- A form grouped into Cluster, Basics, Resources, Software, Output and email, and Job array.
+- A form grouped into Cluster, Basics, Resources, Software, Output and email, Cloud storage and Job array.
 - A live script preview with colour. Hover over a line, or tap it, to see what it does.
 - An option to write the explanations into the script as comments.
 - Copy, download as `job.sh`, and a share link that keeps the settings in the URL.
-- Presets for any Slurm cluster, Boise State's Borah, Idaho C3+3's Lemhi (which replaced Falcon in December 2025) and NERSC Perlmutter. On Perlmutter the page writes QOS and constraint lines in place of a partition.
-- Presets for the NSF ACCESS systems Anvil (Purdue), Expanse (SDSC), Delta (NCSA) and Bridges-2 (PSC). Bridges-2 GPU jobs must name a GPU type, and the page stops you if one is missing. Delta scripts ask for GPUs with `--gpus-per-node`, as NCSA's examples do.
-- A preset for OLCF Frontier, with its AMD GPUs and the time limits that grow with job size: 2 hours up to 91 nodes, 6 hours up to 183 and 12 hours above that.
-- A preset for ALCF Aurora, the first PBS Pro cluster. It writes whole-node `select` lines, `place=scatter` and the `filesystems` line Aurora needs, and it keeps jobs under 256 nodes out of `prod`. The cluster menu follows the scheduler you pick, so Aurora shows up under PBS Pro.
-- Presets for AWS ParallelCluster and AWS Parallel Computing Service (PCS). Both run Slurm, so the scripts stay the same. An instance type field writes `--constraint` to pick the EC2 machine, and the explanations cover nodes that start on demand, memory limits on ParallelCluster and what PCS needs for features.
-- Presets for Slurm on Google Cloud (Cluster Toolkit) and Azure CycleCloud. On Azure a VM size field writes `--constraint` for dynamic partitions.
-- Cloud storage copying for any cluster: copy a file or folder in before the command, then upload a results folder to its own job-ID folder after it. The address picks the tool, so `s3://` uses the AWS CLI, `gs://` uses `gcloud storage` and an Azure blob address uses `azcopy` with the VM's managed identity. The job still ends with the command's exit code, so a failed run shows as failed. The page flags AWS keys, Azure account keys, SAS tokens and client secrets written into a script.
-- PBS Pro and IBM LSF output from the same form, with Slurm variables in the command swapped for the matching ones.
+- PBS Pro and IBM LSF output from the same form, with Slurm variables in the command swapped for the matching ones. The cluster menu follows the scheduler you pick, so Aurora shows up under PBS Pro.
 - **Explain my script**: paste a Slurm script to get every line explained, the same checks as the form, and checks only a hand-written script needs. It catches #SBATCH lines after the first command, `# SBATCH` typos, `--mem=4` with no unit, `--time=2:00` meant as 2 hours, two memory options at once, options set twice, Windows line breaks and a missing shebang. One button loads the script into the form.
-- Checks for the mistakes that cost new users a day in the queue:
-  1. a GPU asked for on a CPU partition
-  2. more memory than a node has, or so close to it that the job never starts
-  3. a partition name that does not exist
-  4. a time limit above the partition limit, or a zero time limit
-  5. tasks mixed up with CPUs per task
-  6. more cores than a node has
-  7. Python, R or MPI used without loading a module or conda environment
-  8. a log folder that does not exist, which makes the job fail with no log
-  9. array tasks that all write to one log file
-  10. more nodes or GPUs than the partition allows
+- Cloud storage copying for any cluster: copy a file or folder in before the command, then upload a results folder to its own job-ID folder after it. The address picks the tool, so `s3://` uses the AWS CLI, `gs://` uses `gcloud storage` and an Azure blob address uses `azcopy` with the VM's managed identity. The job still ends with the command's exit code, so a failed run shows as failed. For a job array, each task writes to its own `"$RESULTS_DIR"`. The page flags AWS keys, Azure account keys, SAS tokens and client secrets written into a script.
 
-  It also catches smaller things, such as an email address with no events picked, and notes when a partition can stop and requeue jobs.
+## Clusters
+
+| Preset | Scheduler | What the page knows |
+|---|---|---|
+| Any cluster | Slurm, PBS Pro, LSF | No limits, so only the general checks run |
+| Borah (Boise State) | Slurm | Partitions, node sizes and GPU types |
+| Lemhi (Idaho C3+3) | Slurm | Partitions and node sizes. Lemhi replaced Falcon in December 2025 |
+| Perlmutter (NERSC) | Slurm | QOS and constraint lines in place of a partition |
+| Anvil (Purdue, ACCESS) | Slurm | Partitions, node sizes and the account every job needs |
+| Expanse (SDSC, ACCESS) | Slurm | Shared, whole-node, GPU and preempt partitions |
+| Delta (NCSA, ACCESS) | Slurm | GPU partitions by type, asked for with `--gpus-per-node` |
+| Bridges-2 (PSC, ACCESS) | Slurm | GPU jobs must name a GPU type, and the page stops you if one is missing |
+| Frontier (OLCF) | Slurm | AMD GPUs, and time limits that grow with job size: 2 hours up to 91 nodes, 6 hours up to 183 and 12 hours above that |
+| Aurora (ALCF) | PBS Pro | Whole-node `select` lines, `place=scatter`, the `filesystems` line, and no jobs under 256 nodes in `prod` |
+| AWS ParallelCluster | Slurm | An EC2 instance type field for `--constraint`, nodes that start on demand, and memory limits the admin has to turn on |
+| AWS PCS | Slurm | The same instance type field, and what PCS needs for node features |
+| Google Cloud (Cluster Toolkit) | Slurm | Notes on nodes that start on demand, with `gs://` storage copying |
+| Azure CycleCloud | Slurm | A VM size field for `--constraint` in dynamic partitions |
+
+Cloud presets have no fixed partitions, because every cluster names its own queues. They check less than the university presets.
+
+## Checks for common mistakes
+
+The page catches the mistakes that cost new users a day in the queue:
+
+1. a GPU asked for on a CPU partition
+2. more memory than a node has, or so close to it that the job never starts
+3. a partition name that does not exist
+4. a time limit above the partition limit, or a zero time limit
+5. tasks mixed up with CPUs per task
+6. more cores than a node has
+7. Python, R or MPI used without loading a module or conda environment
+8. a log folder that does not exist, which makes the job fail with no log
+9. array tasks that all write to one log file
+10. more nodes or GPUs than the partition allows
+
+It also catches smaller things, such as an email address with no events picked, and notes when a partition can stop and requeue jobs.
 
 ## Run it
 
@@ -55,11 +76,15 @@ The unit tests compare generated scripts with the reference scripts in `tests/fi
 
 ## Host it
 
-`npm run build` writes a static site to `dist/` with relative paths, so the folder works from any web host or from a subfolder of another site. Once the repository is public, GitHub Pages can serve it for free.
+`npm run build` writes a static site to `dist/` with relative paths, so the folder works from any web host or from a subfolder of another site. GitHub Pages can serve it for free from this public repository. It needs a workflow that runs `npm run build` and publishes `dist/`, and Pages set to deploy from GitHub Actions under Settings, Pages.
 
 ## Add your cluster
 
-Each cluster is one JSON file in `src/presets/`. See [CONTRIBUTING.md](CONTRIBUTING.md) for the format and the steps.
+Each cluster is one JSON file in `src/presets/`. See [CONTRIBUTING.md](CONTRIBUTING.md) for the format and the steps. If a preset is out of date, the page links to a new issue for it, or you can [open one here](https://github.com/Dr-Titus100/job-script-helper/issues/new).
+
+## Changes
+
+See [CHANGELOG.md](CHANGELOG.md) for what changed in each release.
 
 ## Still to verify
 

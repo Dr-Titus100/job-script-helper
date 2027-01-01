@@ -7,7 +7,8 @@ A preset tells the page which partitions a cluster has and what their limits are
 1. Copy `src/presets/borah.json` (or `nersc.json` for a cluster that uses QOS) to `src/presets/<your-cluster>.json`.
 2. Fill in the fields below from your cluster's public docs, then check them with `sinfo -o "%P %c %m %G %l"`.
 3. Add the file to the `PRESETS` list in `src/lib/presets.ts`.
-4. Run `npm test` and `npm run build`, then open a pull request.
+4. Add the cluster to the table in `README.md` and a line under Unreleased in `CHANGELOG.md`.
+5. Run `npm test` and `npm run build`, then open a pull request.
 
 ## Fields
 

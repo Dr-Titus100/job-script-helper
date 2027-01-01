@@ -5,7 +5,7 @@
   "sources": [
     "https://docs.olcf.ornl.gov/systems/frontier_user_guide.html"
   ],
-  "reportUrl": "https://github.com/Dr-Titus100/slurm-script-helper/issues/new?title=Frontier%20preset%20is%20out%20of%20date",
+  "reportUrl": "https://github.com/Dr-Titus100/job-script-helper/issues/new?title=Frontier%20preset%20is%20out%20of%20date",
   "defaultPartition": "batch",
   "accountRequired": true,
   "gpuFlag": "gpus-per-node",

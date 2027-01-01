@@ -5,7 +5,7 @@
   "sources": [
     "https://expanse-docs.sdsc.edu/running-jobs"
   ],
-  "reportUrl": "https://github.com/Dr-Titus100/slurm-script-helper/issues/new?title=Expanse%20preset%20is%20out%20of%20date",
+  "reportUrl": "https://github.com/Dr-Titus100/job-script-helper/issues/new?title=Expanse%20preset%20is%20out%20of%20date",
   "defaultPartition": "shared",
   "accountRequired": true,
   "moduleHints": [

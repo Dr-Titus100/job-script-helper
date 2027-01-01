@@ -6,7 +6,7 @@
     "https://docs.ncsa.illinois.edu/systems/delta/en/latest/user_guide/running_jobs.html",
     "https://docs.ncsa.illinois.edu/systems/delta/en/latest/user_guide/architecture.html"
   ],
-  "reportUrl": "https://github.com/Dr-Titus100/slurm-script-helper/issues/new?title=Delta%20preset%20is%20out%20of%20date",
+  "reportUrl": "https://github.com/Dr-Titus100/job-script-helper/issues/new?title=Delta%20preset%20is%20out%20of%20date",
   "defaultPartition": "cpu",
   "defaultTime": "0-00:30:00",
   "accountRequired": true,
