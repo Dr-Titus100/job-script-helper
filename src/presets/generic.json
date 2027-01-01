@@ -1,6 +1,6 @@
 {
   "id": "generic",
-  "name": "Any Slurm cluster",
+  "name": "Any cluster",
   "checked": "2026-12-31",
   "sources": ["https://slurm.schedmd.com/sbatch.html"],
   "defaultPartition": "",

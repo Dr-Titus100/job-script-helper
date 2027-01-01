@@ -1,0 +1,16 @@
+{
+  "id": "azure-cyclecloud",
+  "name": "Azure CycleCloud Slurm",
+  "cloud": "azure",
+  "checked": "2027-01-01",
+  "sources": [
+    "https://github.com/Azure/cyclecloud-slurm/blob/master/README.md",
+    "https://github.com/Azure/cyclecloud-slurm/blob/master/templates/slurm.txt"
+  ],
+  "reportUrl": "https://github.com/Dr-Titus100/slurm-script-helper/issues/new?title=Azure%20CycleCloud%20preset%20is%20out%20of%20date",
+  "defaultPartition": "",
+  "accountRequired": false,
+  "moduleHints": [],
+  "notes": "CycleCloud makes one Slurm partition for each node array. The default template has hpc for MPI jobs across nodes, htc for single node jobs, gpu, and dynamic. Type the partition name, or leave it empty for the default. Run sinfo to see them. Nodes start when a job needs them, so the first job can wait a few minutes. In a dynamic partition you can pick the VM size, such as Standard_F4s_v2. Use https://ACCOUNT.blob.core.windows.net/ addresses under cloud storage to copy data from Blob Storage.",
+  "partitions": []
+}

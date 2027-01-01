@@ -1,6 +1,6 @@
 import type { JobForm, ScriptLine } from './types';
 import { explain } from './explain';
-import { getPartition, getPreset } from './presets';
+import { getPartition, getPreset, instanceStyle } from './presets';
 import { lsfLines, pbsLines } from './formats';
 import { formatSlurmTime, toMinutes } from './time';
 import { explainOptionLine } from './options';
@@ -71,7 +71,7 @@ export function generateLines(form: JobForm): ScriptLine[] {
   if (slurmPartition) directive('partition', 'partition', slurmPartition);
   if (known?.qos) directive('qos', 'qos', known.qos);
   if (known?.constraint) directive('constraint', 'constraint', known.constraint);
-  if (getPreset(form.cluster).aws && form.instanceType.trim()) directive('aws-instance', 'constraint', form.instanceType.trim());
+  if (instanceStyle(getPreset(form.cluster)) && form.instanceType.trim()) directive('aws-instance', 'constraint', form.instanceType.trim());
   directive('nodes', 'nodes', form.nodes);
   directive('ntasks', 'ntasks', form.ntasks);
   directive('cpus-per-task', 'cpus-per-task', form.cpusPerTask);
@@ -81,7 +81,9 @@ export function generateLines(form: JobForm): ScriptLine[] {
   }
   if (form.gpus > 0) {
     const type = form.gpuType.trim();
-    directive('gres', 'gres', type ? `gpu:${type}:${form.gpus}` : `gpu:${form.gpus}`);
+    const count = type ? `${type}:${form.gpus}` : `${form.gpus}`;
+    if (getPreset(form.cluster).gpuFlag === 'gpus-per-node') directive('gres', 'gpus-per-node', count);
+    else directive('gres', 'gres', `gpu:${count}`);
   }
   directive('time', 'time', formatSlurmTime(toMinutes(form.days, form.hours, form.minutes)));
   if (form.arrayEnabled && form.arraySpec.trim()) directive('array', 'array', form.arraySpec.trim());

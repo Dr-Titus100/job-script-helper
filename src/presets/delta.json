@@ -1,0 +1,154 @@
+{
+  "id": "delta",
+  "name": "Delta (NCSA, NSF ACCESS)",
+  "checked": "2027-01-01",
+  "sources": [
+    "https://docs.ncsa.illinois.edu/systems/delta/en/latest/user_guide/running_jobs.html",
+    "https://docs.ncsa.illinois.edu/systems/delta/en/latest/user_guide/architecture.html"
+  ],
+  "reportUrl": "https://github.com/Dr-Titus100/slurm-script-helper/issues/new?title=Delta%20preset%20is%20out%20of%20date",
+  "defaultPartition": "cpu",
+  "defaultTime": "0-00:30:00",
+  "accountRequired": true,
+  "gpuFlag": "gpus-per-node",
+  "moduleHints": [
+    "anaconda3_cpu",
+    "anaconda3_gpu",
+    "cuda"
+  ],
+  "notes": "Every job must name an account. Delta accounts end in -cpu or -gpu, such as abcd-delta-gpu, and GPU partitions need the -gpu one. Run accounts to see yours. Jobs get 1 GB of memory per core and 30 minutes unless they ask for more. Nodes are shared unless you ask for the whole node.",
+  "partitions": [
+    {
+      "name": "cpu",
+      "kind": "cpu",
+      "coresPerNode": 128,
+      "memPerNodeGB": 246,
+      "gpusPerNode": 0,
+      "gpuTypes": [],
+      "maxNodesPerUser": null,
+      "maxTime": "2-00:00:00",
+      "preemptable": false,
+      "notes": "CPU nodes with 128 cores and about 246 GB that jobs can use."
+    },
+    {
+      "name": "cpu-interactive",
+      "kind": "cpu",
+      "coresPerNode": 128,
+      "memPerNodeGB": 246,
+      "gpusPerNode": 0,
+      "gpuTypes": [],
+      "maxNodesPerUser": 4,
+      "maxTime": "01:00:00",
+      "preemptable": false,
+      "notes": "For short tests of up to 4 nodes and 1 hour. These usually start soonest."
+    },
+    {
+      "name": "cpu-preempt",
+      "kind": "cpu",
+      "coresPerNode": 128,
+      "memPerNodeGB": 246,
+      "gpusPerNode": 0,
+      "gpuTypes": [],
+      "maxNodesPerUser": null,
+      "maxTime": "2-00:00:00",
+      "preemptable": true,
+      "notes": "CPU nodes at a lower charge, for jobs that can be stopped early. Jobs run at least 10 minutes before they can be preempted. Save progress as you go."
+    },
+    {
+      "name": "gpuA100x4",
+      "kind": "gpu",
+      "coresPerNode": 64,
+      "memPerNodeGB": 246,
+      "gpusPerNode": 4,
+      "gpuTypes": [],
+      "maxNodesPerUser": null,
+      "maxTime": "2-00:00:00",
+      "preemptable": false,
+      "notes": "Each node has 4 A100 GPUs with 40 GB each, 64 cores and about 246 GB."
+    },
+    {
+      "name": "gpuA100x4-interactive",
+      "kind": "gpu",
+      "coresPerNode": 64,
+      "memPerNodeGB": 246,
+      "gpusPerNode": 4,
+      "gpuTypes": [],
+      "maxNodesPerUser": 4,
+      "maxTime": "01:00:00",
+      "preemptable": false,
+      "notes": "For GPU tests of up to 4 nodes and 1 hour on A100 nodes."
+    },
+    {
+      "name": "gpuA100x4-preempt",
+      "kind": "gpu",
+      "coresPerNode": 64,
+      "memPerNodeGB": 246,
+      "gpusPerNode": 4,
+      "gpuTypes": [],
+      "maxNodesPerUser": null,
+      "maxTime": "2-00:00:00",
+      "preemptable": true,
+      "notes": "A100 nodes at a lower charge, for jobs that can be stopped early. Save progress as you go."
+    },
+    {
+      "name": "gpuA40x4",
+      "kind": "gpu",
+      "coresPerNode": 64,
+      "memPerNodeGB": 246,
+      "gpusPerNode": 4,
+      "gpuTypes": [],
+      "maxNodesPerUser": null,
+      "maxTime": "2-00:00:00",
+      "preemptable": false,
+      "notes": "Each node has 4 A40 GPUs with 48 GB each, 64 cores and about 246 GB. A40s cost less than A100s and suit many single GPU jobs."
+    },
+    {
+      "name": "gpuA40x4-preempt",
+      "kind": "gpu",
+      "coresPerNode": 64,
+      "memPerNodeGB": 246,
+      "gpusPerNode": 4,
+      "gpuTypes": [],
+      "maxNodesPerUser": null,
+      "maxTime": "2-00:00:00",
+      "preemptable": true,
+      "notes": "A40 nodes at a lower charge, for jobs that can be stopped early. Save progress as you go."
+    },
+    {
+      "name": "gpuA100x8",
+      "kind": "gpu",
+      "coresPerNode": 128,
+      "memPerNodeGB": 2000,
+      "gpusPerNode": 8,
+      "gpuTypes": [],
+      "maxNodesPerUser": null,
+      "maxTime": "2-00:00:00",
+      "preemptable": false,
+      "notes": "Each node has 8 A100 GPUs with 80 GB each, 128 cores and about 2 TB."
+    },
+    {
+      "name": "gpuH200x8",
+      "kind": "gpu",
+      "coresPerNode": 96,
+      "memPerNodeGB": 2000,
+      "gpusPerNode": 8,
+      "gpuTypes": [],
+      "maxNodesPerUser": 1,
+      "maxTime": "2-00:00:00",
+      "preemptable": false,
+      "notes": "Each node has 8 H200 GPUs, 96 cores and about 2 TB. Jobs use one node at most."
+    },
+    {
+      "name": "gpuMI100x8",
+      "kind": "gpu",
+      "coresPerNode": 128,
+      "memPerNodeGB": 2000,
+      "gpusPerNode": 8,
+      "gpuTypes": [],
+      "maxNodesPerUser": null,
+      "maxTime": "2-00:00:00",
+      "preemptable": false,
+      "notes": "Each node has 8 AMD MI100 GPUs, 128 cores and about 2 TB. Code needs ROCm or HIP here, because CUDA does not run on AMD GPUs."
+    }
+  ]
+}

@@ -234,3 +234,111 @@ describe('AWS clusters and S3', () => {
     expect(ids({ command: 'aws configure set aws_access_key_id AKIAABCDEFGHIJKLMNOP' }, 'generic')).toContain('aws-keys-in-script');
   });
 });
+
+describe('NSF ACCESS presets', () => {
+  const on = (id: string, form: Partial<JobForm>) =>
+    validate({ ...defaultForm(id), ...form }, getPreset(id)).map((w) => w.id);
+
+  it('Bridges-2 GPU partitions need a GPU type', () => {
+    expect(on('bridges2', { partition: 'GPU-shared', gpus: 1 })).toContain('gpu-type-required');
+    expect(on('bridges2', { partition: 'GPU-shared', gpus: 1, gpuType: 'l40s-48' })).not.toContain('gpu-type-required');
+    expect(on('bridges2', { partition: 'GPU-shared', gpus: 1, gpuType: 'a100' })).toContain('gpu-type-unknown');
+  });
+
+  it('flags limits from the docs', () => {
+    expect(on('anvil', { partition: 'gpu-debug', gpus: 3 })).toContain('gpus-over-node');
+    expect(on('anvil', { partition: 'debug', hours: 3 })).toContain('time-over-limit');
+    expect(on('expanse', { partition: 'debug', nodes: 3, ntasks: 3 })).toContain('nodes-over-limit');
+    expect(on('delta', { partition: 'cpu', gpus: 1 })).toContain('gpu-on-cpu-partition');
+    expect(on('delta', { partition: 'gpuA40x4-preempt', gpus: 1 })).toContain('preemptable');
+  });
+
+  it('every preset starts on a partition it has', () => {
+    for (const id of ['anvil', 'expanse', 'delta', 'bridges2']) {
+      const p = getPreset(id);
+      expect(p.id).toBe(id);
+      expect(p.partitions.map((x) => x.name)).toContain(p.defaultPartition);
+    }
+  });
+});
+
+describe('Frontier', () => {
+  const on = (form: Partial<JobForm>) =>
+    validate({ ...defaultForm('frontier'), account: 'abc123', ...form }, getPreset('frontier')).map((w) => w.id);
+
+  it('limits time by job size in batch', () => {
+    expect(on({ partition: 'batch', nodes: 1, ntasks: 1, hours: 3 })).toContain('time-over-size-limit');
+    expect(on({ partition: 'batch', nodes: 100, ntasks: 100, hours: 3 })).not.toContain('time-over-size-limit');
+    expect(on({ partition: 'batch', nodes: 100, ntasks: 100, hours: 7 })).toContain('time-over-size-limit');
+    expect(on({ partition: 'batch', nodes: 200, ntasks: 200, hours: 12 })).not.toContain('time-over-size-limit');
+    expect(on({ partition: 'batch', nodes: 200, ntasks: 200, hours: 13 })).toContain('time-over-limit');
+    expect(on({ partition: 'batch', nodes: 200, ntasks: 200, hours: 13 })).not.toContain('time-over-size-limit');
+  });
+
+  it('lets small long jobs use extended', () => {
+    expect(on({ partition: 'extended', nodes: 1, ntasks: 1, hours: 20 })).not.toContain('time-over-size-limit');
+    expect(on({ partition: 'extended', nodes: 1, ntasks: 1, hours: 20 })).not.toContain('time-over-limit');
+  });
+});
+
+describe('Aurora', () => {
+  const on = (form: Partial<JobForm>) =>
+    validate({ ...defaultForm('aurora'), account: 'MyProject', ...form }, getPreset('aurora')).map((w) => w.id);
+
+  it('starts as a PBS form', () => {
+    expect(defaultForm('aurora').format).toBe('pbs');
+  });
+
+  it('keeps small jobs out of prod', () => {
+    expect(on({ partition: 'prod', nodes: 10, ntasks: 10 })).toContain('nodes-under-min');
+    expect(on({ partition: 'prod', nodes: 300, ntasks: 300, hours: 12 })).not.toContain('nodes-under-min');
+    expect(on({ partition: 'prod', nodes: 300, ntasks: 300, hours: 13 })).toContain('time-over-size-limit');
+    expect(on({ partition: 'debug-scaling', nodes: 1 })).toContain('nodes-under-min');
+  });
+
+  it('explains that nodes are whole', () => {
+    const found = on({ partition: 'debug' });
+    expect(found).toContain('pbs-whole-nodes');
+    expect(found).not.toContain('gpu-partition-no-gpu');
+  });
+});
+
+describe('cloud storage checks', () => {
+  const on = (id: string, form: Partial<JobForm>) =>
+    validate({ ...defaultForm(id), s3Enabled: true, command: 'python a.py "$RESULTS_DIR"', ...form }, getPreset(id)).map((w) => w.id);
+
+  it('knows all three kinds of address', () => {
+    for (const s3Input of ['s3://bucket/in/', 'gs://bucket/in/', 'https://acct.blob.core.windows.net/c/in/']) {
+      expect(on('generic', { s3Input })).not.toContain('s3-input-url');
+    }
+    expect(on('generic', { s3Input: 'gcs://bucket/in/' })).toContain('s3-input-url');
+    expect(on('generic', { s3Output: 'https://example.com/out/' })).toContain('s3-output-url');
+  });
+
+  it('flags a SAS token or account key', () => {
+    expect(on('azure-cyclecloud', { s3Input: 'https://acct.blob.core.windows.net/c/in/?sv=2024&sig=abc' })).toContain('cloud-keys-in-script');
+    expect(on('generic', { command: 'export AZURE_CLIENT_SECRET=x\npython a.py' })).toContain('cloud-keys-in-script');
+  });
+
+  it('says how each cloud signs in', () => {
+    const notes = (id: string, s3Input: string) =>
+      validate({ ...defaultForm(id), s3Enabled: true, s3Input }, getPreset(id)).find((w) => w.id === 's3-credentials')?.message ?? '';
+    expect(notes('google-cloud', 'gs://bucket/in/')).toContain('service account');
+    expect(notes('azure-cyclecloud', 'https://acct.blob.core.windows.net/c/in/')).toContain('managed identity');
+    expect(notes('borah', 'gs://bucket/in/')).toContain('gcloud');
+  });
+
+  it('checks Azure VM sizes', () => {
+    expect(on('azure-cyclecloud', { s3Enabled: false, instanceType: 'f4s_v2' })).toContain('instance-type-format');
+    expect(on('azure-cyclecloud', { s3Enabled: false, instanceType: 'Standard_F4s_v2' })).not.toContain('instance-type-format');
+  });
+});
+
+describe('MPI module check', () => {
+  it('names the launcher and trusts clusters that load MPI by default', () => {
+    const w = validate({ ...base, command: 'mpiexec -n 4 ./a', ntasks: 4 }, borah).find((x) => x.id === 'mpi-not-loaded');
+    expect(w?.message).toContain('uses mpiexec');
+    const aurora = validate({ ...defaultForm('aurora'), command: 'mpiexec -n 4 ./a', ntasks: 4 }, getPreset('aurora')).map((x) => x.id);
+    expect(aurora).not.toContain('mpi-not-loaded');
+  });
+});

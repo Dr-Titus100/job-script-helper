@@ -1,7 +1,7 @@
 import type { JobForm } from './types';
 import { describeMinutes, toMinutes } from './time';
 import { getPartition, getPreset } from './presets';
-import { s3LocalName, s3ResultsDir } from './s3';
+import { STORAGE_NAME, s3LocalName, s3ResultsDir, storageKind, type StorageKind } from './s3';
 
 /**
  * Hand-written explanations, one per kind of line. Each takes the form so
@@ -15,6 +15,9 @@ const qosName = (f: JobForm) => known(f)?.qos ?? '';
 const constraintName = (f: JobForm) => known(f)?.constraint ?? '';
 
 const aws = (f: JobForm) => (f.format === 'slurm' ? getPreset(f.cluster).aws : undefined);
+const cloud = (f: JobForm) => (f.format === 'slurm' ? getPreset(f.cluster).cloud : undefined);
+const kind = (url: string): StorageKind => storageKind(url) ?? 's3';
+const store = (url: string) => STORAGE_NAME[kind(url)];
 
 const schedulerName = (f: JobForm) => (f.format === 'pbs' ? 'PBS' : f.format === 'lsf' ? 'LSF' : 'Slurm');
 const arrayVar = (f: JobForm) =>
@@ -47,10 +50,14 @@ export const EXPLAIN: Record<string, Explainer> = {
   partition: (f) =>
     aws(f)
       ? `Sends the job to the "${f.partition}" queue. On AWS a queue starts EC2 instances when jobs need them, so a job can wait a few minutes while its nodes boot.`
-      : `Sends the job to the "${f.partition}" partition, also called a queue. Each partition has its own nodes, limits and wait times.`,
+      : cloud(f)
+        ? `Sends the job to the "${f.partition}" partition. On ${cloud(f) === 'gcp' ? 'Google Cloud' : 'Azure'} a partition starts VMs when jobs need them, so a job can wait a few minutes while its nodes boot.`
+        : `Sends the job to the "${f.partition}" partition, also called a queue. Each partition has its own nodes, limits and wait times.`,
 
   'aws-instance': (f) =>
-    aws(f) === 'pcs'
+    cloud(f) === 'azure'
+      ? `Asks for ${f.instanceType.trim()} VMs. CycleCloud tags nodes in dynamic partitions with their VM size, so this picks the machine the job runs on.`
+      : aws(f) === 'pcs'
       ? `Asks for nodes with the feature "${f.instanceType.trim()}". On PCS this works when your admin added the instance type as a feature on the compute node group.`
       : `Asks for ${f.instanceType.trim()} instances. ParallelCluster tags every node with its EC2 instance type, so this picks the machine the job runs on.`,
 
@@ -88,7 +95,7 @@ export const EXPLAIN: Record<string, Explainer> = {
       : `Asks for ${plural(f.gpus, 'GPU')} on each node, of whatever type the partition has free.`,
 
   time: (f) =>
-    `Lets the job run for at most ${describeMinutes(toMinutes(f.days, f.hours, f.minutes))}. Slurm stops it at that point even if it has not finished, so leave some room. Shorter limits often start sooner.${aws(f) ? ' On AWS you pay for the instances while the job runs, so the limit also caps the cost.' : ''}`,
+    `Lets the job run for at most ${describeMinutes(toMinutes(f.days, f.hours, f.minutes))}. Slurm stops it at that point even if it has not finished, so leave some room. Shorter limits often start sooner.${aws(f) || cloud(f) ? ' In the cloud you pay for the nodes while the job runs, so the limit also caps the cost.' : ''}`,
 
   array: (f) =>
     `Runs this script once for each number in ${f.arraySpec}. Each copy gets its own number in $SLURM_ARRAY_TASK_ID. A % sign at the end caps how many run at once.`,
@@ -107,11 +114,16 @@ export const EXPLAIN: Record<string, Explainer> = {
   exclusive: () =>
     'Reserves whole nodes for this job, so no other job shares them. It can make the wait longer.',
 
+  's3-azure-login': () =>
+    'Tells azcopy to sign in with the managed identity of the VM, so no keys go in the script. The identity needs a Storage Blob Data role on the storage account.',
+
+  's3-in-mkdir': (f) => `Makes the ${s3LocalName(f.s3Input)} folder, so the input has a place to go.`,
+
   's3-in-file': (f) =>
-    `Copies ${f.s3Input.trim()} from S3 into the job's folder before your command runs. If the copy fails, the job stops here, so your program never runs on missing input.`,
+    `Copies ${f.s3Input.trim()} from ${store(f.s3Input)} into the job's folder before your command runs. If the copy fails, the job stops here, so your program never runs on missing input.`,
 
   's3-in-dir': (f) =>
-    `Copies the S3 folder ${f.s3Input.trim()} into ${s3LocalName(f.s3Input)}/ before your command runs. sync skips files that are already there and unchanged. If the copy fails, the job stops here.`,
+    `Copies the ${store(f.s3Input)} folder ${f.s3Input.trim()} into ${s3LocalName(f.s3Input)}/ before your command runs.${kind(f.s3Input) === 'azure' ? '' : ` ${kind(f.s3Input) === 's3' ? 'sync' : 'rsync'} skips files that are already there and unchanged.`} If the copy fails, the job stops here.`,
 
   's3-results-dir': (f) =>
     f.arrayEnabled
@@ -123,7 +135,7 @@ export const EXPLAIN: Record<string, Explainer> = {
   's3-status': () => 'Saves the exit code of your last command, so the job still shows a failure after the upload.',
 
   's3-out': (f) =>
-    `Uploads the results folder to S3 when your command ends, even if it failed. If the upload fails, the job reports a failure too. Each ${f.arrayEnabled ? 'array task gets its own folder, named after the job ID and task number' : 'job gets its own folder, named after its job ID'}, so runs do not overwrite each other.`,
+    `Uploads the results folder to ${store(f.s3Output)} when your command ends, even if it failed. If the upload fails, the job reports a failure too. Each ${f.arrayEnabled ? 'array task gets its own folder, named after the job ID and task number' : 'job gets its own folder, named after its job ID'}, so runs do not overwrite each other.`,
 
   's3-exit': (f) => `Ends the job with your command's exit code, so ${schedulerName(f)} marks a failed run as failed.`,
 
@@ -161,6 +173,11 @@ export const EXPLAIN: Record<string, Explainer> = {
   'pbs-walltime': (f) =>
     `Lets the job run for at most ${describeMinutes(toMinutes(f.days, f.hours, f.minutes))}. PBS writes days as hours, so 2 days is 48:00:00.`,
   'pbs-place': () => 'Reserves whole nodes for this job, so no other job shares them.',
+  'pbs-select-whole': (f) =>
+    `Asks for ${plural(pbsShape(f).nodes, 'node')}. ${getPreset(f.cluster).name} gives every job whole nodes with all their cores, memory and GPUs, so the node count is all PBS needs. Set ranks per node when you start the program, such as mpiexec -n 24 -ppn 12.`,
+  'pbs-scatter': () => 'Puts each chunk on its own node. ALCF recommends this line for every Aurora job.',
+  'pbs-filesystems': (f) =>
+    `Names the file systems the job uses, here ${(getPreset(f.cluster).pbs?.filesystems ?? '').split(':').join(' and ')}. PBS holds the job while any of them is down. Add daos_user_fs if the job reads or writes DAOS.`,
   'pbs-array': () =>
     'Runs this script once for each number in the range. PBS Pro reads one range with an optional step, such as 1-10 or 1-10:2.',
   'pbs-output': () => 'Writes what the job prints to this file. PBS has no %j style patterns, so give a plain name.',

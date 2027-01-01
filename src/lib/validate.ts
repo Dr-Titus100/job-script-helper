@@ -1,5 +1,6 @@
 import type { JobForm, Preset, Severity, Warning } from './types';
-import { getPartition, partitionLabel } from './presets';
+import { INSTANCE_PATTERN, getPartition, partitionLabel } from './presets';
+import { STORAGE_NAME, storageKind, type StorageKind } from './s3';
 import { commandLines, extraOptions, outputPath, splitModules } from './generate';
 import { parseOptions } from './options';
 import { describeMinutes, parseSlurmTime, toMinutes } from './time';
@@ -90,6 +91,9 @@ export function validate(form: JobForm, preset: Preset): Warning[] {
   if (partition?.coresPerNode && coresPerNodeNeeded > partition.coresPerNode) {
     add('cores-over-node', 'error', `This asks for ${coresPerNodeNeeded} cores on one node, but nodes in ${pl} have ${partition.coresPerNode} at most. Use fewer CPUs per task, or spread the tasks over more nodes.`, 'cpusPerTask');
   }
+  if (partition?.minNodes && nodes > 0 && nodes < partition.minNodes) {
+    add('nodes-under-min', 'error', `${pl} takes jobs of ${partition.minNodes} nodes or more, and you asked for ${nodes}. Pick a queue meant for smaller jobs.`, 'nodes');
+  }
   if (partition && partition.maxNodesPerUser !== null && nodes > partition.maxNodesPerUser) {
     add('nodes-over-limit', 'error', `${pl} lets one user hold ${partition.maxNodesPerUser} ${partition.maxNodesPerUser === 1 ? 'node' : 'nodes'} at most, and you asked for ${nodes}.`, 'nodes');
   }
@@ -121,7 +125,10 @@ export function validate(form: JobForm, preset: Preset): Warning[] {
     const hint = gpuParts.length ? ` GPU choices include ${gpuParts.slice(0, 3).join(', ')}.` : '';
     add('gpu-on-cpu-partition', 'error', `You asked for a GPU, but ${pl} has no GPUs.${hint}`, 'gpus');
   }
-  if (partition && partition.kind === 'gpu' && gpus === 0) {
+  const wholeNodes = form.format === 'pbs' && preset.scheduler === 'pbs' && preset.pbs?.wholeNodes;
+  if (wholeNodes) {
+    add('pbs-whole-nodes', 'note', `${preset.name} gives every job whole nodes with all their cores, memory and GPUs, so the script asks only for the node count. The CPU, memory and GPU fields are used only for the checks and for OMP_NUM_THREADS.`, 'nodes');
+  } else if (partition && partition.kind === 'gpu' && gpus === 0) {
     add('gpu-partition-no-gpu', 'warning', `${pl} is a GPU partition, but you asked for no GPU. Ask for at least one, or use a CPU partition so GPU users are not kept waiting.`, 'gpus');
   }
   if (partition && partition.gpusPerNode > 0 && gpus > partition.gpusPerNode) {
@@ -134,7 +141,9 @@ export function validate(form: JobForm, preset: Preset): Warning[] {
       add('gpu-type-not-needed', 'note', `${pl} has one GPU type, so you can leave the type empty.`, 'gpuType');
     }
   }
-  if (partition && gpus > 0 && partition.gpuTypes.length > 1 && !gpuType) {
+  if (partition && gpus > 0 && partition.gpuTypeRequired && !gpuType) {
+    add('gpu-type-required', 'error', `${pl} needs a GPU type. Pick one of ${partition.gpuTypes.join(', ')}.`, 'gpuType');
+  } else if (partition && gpus > 0 && partition.gpuTypes.length > 1 && !gpuType) {
     add('gpu-type-mixed', 'note', `${pl} mixes GPU types (${partition.gpuTypes.join(', ')}). Pick a type if your code needs a certain one.`, 'gpuType');
   }
 
@@ -146,6 +155,12 @@ export function validate(form: JobForm, preset: Preset): Warning[] {
   const maxMinutes = partition ? parseSlurmTime(partition.maxTime) : null;
   if (partition && maxMinutes !== null && minutes > maxMinutes) {
     add('time-over-limit', 'error', `${pl} allows ${describeMinutes(maxMinutes)} at most, and you asked for ${describeMinutes(minutes)}. Slurm will not start this job.`, 'days');
+  }
+  const bin = partition?.nodeTimeLimits?.find((b) => Math.max(1, Math.floor(form.nodes)) <= b.maxNodes);
+  const binMinutes = bin ? parseSlurmTime(bin.maxTime) : null;
+  if (partition && binMinutes !== null && minutes > binMinutes && (maxMinutes === null || minutes <= maxMinutes)) {
+    const n = Math.max(1, Math.floor(form.nodes));
+    add('time-over-size-limit', 'error', `In ${pl}, jobs of ${n === 1 ? '1 node' : `${n} nodes`} may run ${describeMinutes(binMinutes)} at most, and you asked for ${describeMinutes(minutes)}. Larger jobs get longer limits. ${describeLimits(partition.nodeTimeLimits!)}`, 'days');
   }
   const minMinutes = partition?.minTime ? parseSlurmTime(partition.minTime) : null;
   if (partition && minMinutes !== null && minutes > 0 && minutes < minMinutes) {
@@ -197,8 +212,9 @@ export function validate(form: JobForm, preset: Preset): Warning[] {
   if (NEEDS_SOFTWARE.test(commands) && !modules.length && !form.condaEnv.trim()) {
     add('software-not-loaded', 'warning', 'The command runs a program such as Python or R, but no module or conda environment is loaded. The job may get an old system version or fail with "command not found".', 'modules');
   }
-  if (LAUNCHERS.test(commands) && /^\s*(mpirun|mpiexec)/m.test(commands) && !modules.some((m) => /mpi/i.test(m))) {
-    add('mpi-not-loaded', 'warning', 'The command uses mpirun, but no MPI module is loaded. Load the same MPI module you compiled with.', 'modules');
+  const mpiLauncher = /^\s*(mpirun|mpiexec)/m.exec(commands)?.[1];
+  if (mpiLauncher && !preset.mpiLoaded && !modules.some((m) => /mpi/i.test(m))) {
+    add('mpi-not-loaded', 'warning', `The command uses ${mpiLauncher}, but no MPI module is loaded. Load the same MPI module you compiled with.`, 'modules');
   }
   if (/^\s*cd(\s+~\/?)?\s*$/m.test(commands)) {
     add('cd-home', 'note', 'Jobs start in the folder you submit from. A bare cd moves to your home folder, which may not be what you want.', 'command');
@@ -208,10 +224,21 @@ export function validate(form: JobForm, preset: Preset): Warning[] {
     add('exclusive-small', 'note', 'You reserve whole nodes but use less than half the cores. That makes the wait longer and blocks other users.', 'exclusive');
   }
 
+  // Azure CycleCloud
+  if (form.format === 'slurm' && preset.cloud === 'azure') {
+    const type = form.instanceType.trim();
+    if (type && !INSTANCE_PATTERN.azure.test(type)) {
+      add('instance-type-format', 'warning', `"${type}" does not look like an Azure VM size. They look like Standard_F4s_v2 or Standard_NC24ads_A100_v4.`, 'instanceType');
+    }
+    if (type) {
+      add('azure-dynamic', 'note', 'Only dynamic partitions tag nodes with their VM size. The hpc, htc and gpu partitions each have one size, so leave the VM size empty there.', 'instanceType');
+    }
+  }
+
   // AWS clusters
   if (form.format === 'slurm' && preset.aws) {
     const type = form.instanceType.trim();
-    if (type && !/^[a-z][a-z0-9-]*\.[a-z0-9-]+$/.test(type)) {
+    if (type && !INSTANCE_PATTERN.aws.test(type)) {
       add('instance-type-format', 'warning', `"${type}" does not look like an EC2 instance type. They look like c6i.2xlarge or g5.xlarge, in lower case.`, 'instanceType');
     }
     if (type && preset.aws === 'pcs') {
@@ -225,22 +252,28 @@ export function validate(form: JobForm, preset: Preset): Warning[] {
     }
   }
 
-  // Amazon S3
+  // Cloud storage
   const keyPattern = /AWS_SECRET_ACCESS_KEY|aws_secret_access_key|\bAKIA[0-9A-Z]{16}\b|aws\s+configure\s+set/;
   if (keyPattern.test(form.command) || keyPattern.test(form.extraDirectives)) {
     add('aws-keys-in-script', 'error', 'The script holds AWS keys, so anyone who can read it or the job details can see them. Use the instance role on AWS, or an AWS profile set up on the cluster.', 'command');
+  }
+  const cloudKeyPattern = /AccountKey=|AZCOPY_SPA_CLIENT_SECRET|AZURE_CLIENT_SECRET|[?&]sig=|"private_key"\s*:/;
+  const addresses = form.s3Enabled ? `${form.s3Input}\n${form.s3Output}` : '';
+  if (cloudKeyPattern.test(form.command) || cloudKeyPattern.test(form.extraDirectives) || cloudKeyPattern.test(addresses)) {
+    add('cloud-keys-in-script', 'error', 'The script holds a storage key, a SAS token or a client secret, so anyone who can read it or the job details can see it. Let the nodes sign in with their own identity, such as a managed identity on Azure or a service account on Google Cloud.', form.s3Enabled && cloudKeyPattern.test(addresses) ? 's3Input' : 'command');
   }
   if (form.s3Enabled) {
     const input = form.s3Input.trim();
     const output = form.s3Output.trim();
     if (!input && !output) {
-      add('s3-empty', 'warning', 'S3 copying is on, but no S3 path is set. Fill in where to copy from, where to upload to, or both.', 's3Input');
+      add('s3-empty', 'warning', 'Copying to and from cloud storage is on, but no address is set. Fill in where to copy from, where to upload to, or both.', 's3Input');
     }
-    if (input && !/^s3:\/\/[a-z0-9][a-z0-9.-]+[a-z0-9]/.test(input)) {
-      add('s3-input-url', 'error', `"${input}" is not an S3 path. It should start with s3:// and the bucket name, such as s3://my-bucket/data/.`, 's3Input');
+    const shapes = 'Use s3://bucket/path/ for Amazon S3, gs://bucket/path/ for Google Cloud Storage, or https://ACCOUNT.blob.core.windows.net/CONTAINER/path/ for Azure.';
+    if (input && !storageKind(input)) {
+      add('s3-input-url', 'error', `"${input}" is not a storage address this page knows. ${shapes}`, 's3Input');
     }
-    if (output && !/^s3:\/\/[a-z0-9][a-z0-9.-]+[a-z0-9]/.test(output)) {
-      add('s3-output-url', 'error', `"${output}" is not an S3 path. It should start with s3:// and the bucket name, such as s3://my-bucket/results/.`, 's3Output');
+    if (output && !storageKind(output)) {
+      add('s3-output-url', 'error', `"${output}" is not a storage address this page knows. ${shapes}`, 's3Output');
     }
     if (input.endsWith('/') && form.arrayEnabled) {
       add('s3-array-input', 'note', 'Every array task downloads the whole input folder. For a big folder, copy only the file each task needs in your command.', 's3Input');
@@ -251,14 +284,22 @@ export function validate(form: JobForm, preset: Preset): Warning[] {
     } else if (output && !commands.includes('RESULTS_DIR') && !commands.includes(dir)) {
       add('s3-results-unused', 'note', `Only files in ${dir}/ get uploaded. Save your output there, or use "$RESULTS_DIR" in your command.`, 's3Results');
     }
-    add(
-      's3-credentials',
-      'note',
-      preset.aws
-        ? 'The nodes reach S3 through their instance role, so no keys go in the script. The role needs read access to the input and write access to the results.'
-        : 'The nodes need the AWS CLI and permission to use the bucket. Ask your admin how that is set up on this cluster.',
-      's3Input',
-    );
+    const kinds = new Set([input, output].filter(Boolean).map((u) => storageKind(u)).filter((k): k is StorageKind => k !== null));
+    const home = { s3: preset.aws, gcs: preset.cloud === 'gcp', azure: preset.cloud === 'azure' };
+    const how = {
+      s3: 'The nodes reach S3 through their instance role, so no keys go in the script. The role needs read access to the input and write access to the results.',
+      gcs: 'The nodes reach Cloud Storage through their service account, so no keys go in the script. It needs read access to the input and write access to the results.',
+      azure: 'The nodes reach Blob Storage through their managed identity, so no keys go in the script. It needs Storage Blob Data Reader on the input and Contributor on the results.',
+    };
+    const tool = { s3: 'the AWS CLI', gcs: 'gcloud', azure: 'azcopy' };
+    for (const k of kinds) {
+      add(
+        kinds.size > 1 ? `s3-credentials-${k}` : 's3-credentials',
+        'note',
+        home[k] ? how[k] : `The nodes need ${tool[k]} and permission to use ${STORAGE_NAME[k]}. Ask your admin how that is set up on this cluster.`,
+        's3Input',
+      );
+    }
   }
 
   // Options typed in the "other options" field
@@ -314,4 +355,11 @@ export function validate(form: JobForm, preset: Preset): Warning[] {
 
 function round(n: number): number {
   return Math.round(n * 10) / 10;
+}
+
+/** Reads out size-based time limits, such as "Up to 91 nodes: 2 hours. Up to 183 nodes: 6 hours." */
+function describeLimits(limits: { maxNodes: number; maxTime: string }[]): string {
+  return limits
+    .map((b) => `Up to ${b.maxNodes.toLocaleString('en-US')} nodes: ${describeMinutes(parseSlurmTime(b.maxTime) ?? 0)}.`)
+    .join(' ');
 }

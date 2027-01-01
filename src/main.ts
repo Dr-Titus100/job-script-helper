@@ -1,5 +1,5 @@
 import './style.css';
-import { PRESETS, defaultForm, getPartition, getPreset } from './lib/presets';
+import { defaultForm, getPartition, getPreset, instanceStyle, presetsFor, usableWith } from './lib/presets';
 import { generateLines, generateScript } from './lib/generate';
 import { validate } from './lib/validate';
 import { decodeForm, encodeForm } from './lib/share';
@@ -30,9 +30,13 @@ const field = <T extends HTMLInputElement | HTMLSelectElement | HTMLTextAreaElem
 
 // ---------- Filling the form from state ----------
 
-function fillClusterOptions(): void {
-  clusterSelect.replaceChildren(...PRESETS.map((p) => new Option(p.name, p.id)));
-  $<HTMLSelectElement>('#explain-cluster').replaceChildren(...PRESETS.map((p) => new Option(p.name, p.id)));
+/** Offers the presets that fit the chosen scheduler. Explain my script reads Slurm scripts, so it lists the Slurm ones. */
+function fillClusterOptions(format: Format = 'slurm'): void {
+  const options = presetsFor(format);
+  clusterSelect.replaceChildren(...options.map((p) => new Option(p.name, p.id)));
+  clusterSelect.disabled = options.length < 2;
+  const explainSelect = $<HTMLSelectElement>('#explain-cluster');
+  if (!explainSelect.options.length) explainSelect.replaceChildren(...presetsFor('slurm').map((p) => new Option(p.name, p.id)));
 }
 
 function fillPartitionControl(): void {
@@ -54,7 +58,7 @@ function fillPartitionControl(): void {
     partitionSelect.value = form.partition;
   } else {
     partitionText.value = form.partition;
-    partitionText.placeholder = preset.aws ? 'queue name from sinfo, or empty for the default' : 'such as compute or gpu';
+    partitionText.placeholder = preset.aws || preset.cloud ? 'name from sinfo, or empty for the default' : 'such as compute or gpu';
   }
 }
 
@@ -81,8 +85,8 @@ function fillGpuTypeControl(): void {
 
 function fillForm(): void {
   formatSelect.value = form.format;
+  fillClusterOptions(form.format);
   clusterSelect.value = form.cluster;
-  clusterSelect.disabled = form.format !== 'slurm';
   fillPartitionControl();
   fillGpuTypeControl();
   const setValue = (name: keyof JobForm) => {
@@ -116,8 +120,9 @@ function readForm(): JobForm {
   const text = (name: string) => field<HTMLInputElement>(name)?.value ?? '';
   const checked = (name: string) => (document.querySelector(`[name="${name}"]`) as HTMLInputElement).checked;
   const format = (['slurm', 'pbs', 'lsf'].includes(formatSelect.value) ? formatSelect.value : 'slurm') as Format;
-  // Presets describe Slurm clusters, so other schedulers use the plain one.
-  const preset = getPreset(format === 'slurm' ? clusterSelect.value : 'generic');
+  // Each preset belongs to one scheduler. Under another one the plain preset applies.
+  const chosen = getPreset(clusterSelect.value);
+  const preset = usableWith(chosen, format) ? chosen : getPreset('generic');
   const partition = preset.partitions.length ? partitionSelect.value : partitionText.value;
   const gpuType = !gpuTypeSelect.disabled ? gpuTypeSelect.value : !gpuTypeText.disabled ? gpuTypeText.value : '';
   return {
@@ -224,14 +229,19 @@ const SCHEDULER = {
 function renderFormatInfo(): void {
   const info = SCHEDULER[form.format];
   $<HTMLElement>('#partition-label').textContent = info.queue;
-  $<HTMLElement>('#cluster-field').hidden = form.format !== 'slurm';
-  $<HTMLElement>('#preset-info').hidden = form.format !== 'slurm';
+  const presetCount = presetsFor(form.format).length;
+  $<HTMLElement>('#cluster-field').hidden = presetCount < 2;
+  $<HTMLElement>('#preset-info').hidden = presetCount < 2;
   $<HTMLElement>('#submit-cmd').textContent = info.submit;
   $<HTMLElement>('#status-cmd').textContent = info.status;
   $<HTMLElement>('#format-info').textContent =
     form.format === 'slurm'
       ? ''
-      : `The form stays the same and the script uses ${form.format === 'pbs' ? 'PBS Pro' : 'LSF'} lines. Cluster presets are for Slurm, so type your queue name and check its limits in your local docs.${form.format === 'lsf' ? ' Submit with bsub < job.sh, and keep the < sign.' : ''}`;
+      : form.format === 'pbs'
+        ? form.cluster === 'generic'
+          ? 'The form stays the same and the script uses PBS Pro lines. Pick a PBS cluster such as Aurora from the cluster menu, or type your queue name and check its limits in your local docs.'
+          : ''
+        : `The form stays the same and the script uses LSF lines. Cluster presets are for Slurm and PBS, so type your queue name and check its limits in your local docs. Submit with bsub < job.sh, and keep the < sign.`;
   $<HTMLElement>('#preview-title').textContent = `Your ${form.format === 'slurm' ? 'Slurm' : form.format === 'pbs' ? 'PBS' : 'LSF'} script`;
 }
 
@@ -239,7 +249,10 @@ function updateOutputPlaceholder(): void {
   $<HTMLInputElement>('#output-input').placeholder = SCHEDULER[form.format].out[form.arrayEnabled ? 1 : 0];
   $<HTMLElement>('#array-details').hidden = !form.arrayEnabled;
   $<HTMLElement>('#s3-details').hidden = !form.s3Enabled;
-  $<HTMLElement>('#instance-field').hidden = form.format !== 'slurm' || !getPreset(form.cluster).aws;
+  const style = form.format === 'slurm' ? instanceStyle(getPreset(form.cluster)) : null;
+  $<HTMLElement>('#instance-field').hidden = !style;
+  $<HTMLElement>('#instance-label').textContent = style === 'azure' ? 'VM size' : 'EC2 instance type';
+  $<HTMLInputElement>('[name="instanceType"]').placeholder = style === 'azure' ? 'such as Standard_F4s_v2' : 'such as c6i.2xlarge or g5.xlarge';
 }
 
 function el(tag: string, attrs: Record<string, string> = {}, text?: string): HTMLElement {
@@ -326,7 +339,8 @@ function update(): void {
   const previous = form;
   form = readForm();
   if (previous.format !== form.format) {
-    clusterSelect.disabled = form.format !== 'slurm';
+    fillClusterOptions(form.format);
+    clusterSelect.value = form.cluster;
     renderFormatInfo();
   }
   if (previous.cluster !== form.cluster) {
@@ -335,6 +349,7 @@ function update(): void {
     form.gpuType = '';
     fillPartitionControl();
     renderPresetInfo();
+    renderFormatInfo();
   }
   const preset = getPreset(form.cluster);
   if (previous.partition !== form.partition && preset.partitions.length) {
@@ -549,7 +564,7 @@ for (const tab of Object.values(tabs)) {
 
 // ---------- Start ----------
 
-fillClusterOptions();
+fillClusterOptions(form.format);
 fillForm();
 update();
 if (location.hash === '#explain') selectTab('explain');

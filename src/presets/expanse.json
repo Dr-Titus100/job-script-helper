@@ -1,0 +1,128 @@
+{
+  "id": "expanse",
+  "name": "Expanse (SDSC, NSF ACCESS)",
+  "checked": "2027-01-01",
+  "sources": [
+    "https://expanse-docs.sdsc.edu/running-jobs"
+  ],
+  "reportUrl": "https://github.com/Dr-Titus100/slurm-script-helper/issues/new?title=Expanse%20preset%20is%20out%20of%20date",
+  "defaultPartition": "shared",
+  "accountRequired": true,
+  "moduleHints": [
+    "cpu",
+    "gpu",
+    "slurm"
+  ],
+  "notes": "Every job must name an allocation with the account field. Run expanse-client user to see yours. Start the commands with module purge, then module load cpu or module load gpu, because most software sits under one of those two.",
+  "partitions": [
+    {
+      "name": "shared",
+      "kind": "cpu",
+      "coresPerNode": 128,
+      "memPerNodeGB": 243,
+      "gpusPerNode": 0,
+      "gpuTypes": [],
+      "maxNodesPerUser": 1,
+      "maxTime": "2-00:00:00",
+      "preemptable": false,
+      "notes": "For jobs that use fewer than 128 cores on one node. You pay only for what you ask for. Each node has 128 cores and about 243 GB that jobs can use."
+    },
+    {
+      "name": "compute",
+      "kind": "cpu",
+      "coresPerNode": 128,
+      "memPerNodeGB": 243,
+      "gpusPerNode": 0,
+      "gpuTypes": [],
+      "maxNodesPerUser": 32,
+      "maxTime": "2-00:00:00",
+      "preemptable": false,
+      "notes": "For jobs that use whole nodes, up to 32 of them. Each node is yours alone and charged in full. Ask for all the memory with --mem=0 or about 243 GB."
+    },
+    {
+      "name": "debug",
+      "kind": "cpu",
+      "coresPerNode": 128,
+      "memPerNodeGB": 243,
+      "gpusPerNode": 0,
+      "gpuTypes": [],
+      "maxNodesPerUser": 2,
+      "maxTime": "00:30:00",
+      "preemptable": false,
+      "notes": "For tests of up to 2 nodes and 30 minutes."
+    },
+    {
+      "name": "large-shared",
+      "kind": "cpu",
+      "coresPerNode": 128,
+      "memPerNodeGB": 2000,
+      "gpusPerNode": 0,
+      "gpuTypes": [],
+      "maxNodesPerUser": 1,
+      "maxTime": "2-00:00:00",
+      "preemptable": false,
+      "notes": "For jobs that need a lot of memory on one node. Each node has 2 TB. Ask for the memory you need, because the default is small."
+    },
+    {
+      "name": "preempt",
+      "kind": "cpu",
+      "coresPerNode": 128,
+      "memPerNodeGB": 243,
+      "gpusPerNode": 0,
+      "gpuTypes": [],
+      "maxNodesPerUser": 32,
+      "maxTime": "7-00:00:00",
+      "preemptable": true,
+      "notes": "For long jobs of up to 7 days that can be stopped early. Jobs here may be preempted, so save progress as you go."
+    },
+    {
+      "name": "gpu",
+      "label": "gpu (V100)",
+      "kind": "gpu",
+      "coresPerNode": 40,
+      "memPerNodeGB": 384,
+      "gpusPerNode": 4,
+      "gpuTypes": [],
+      "maxNodesPerUser": 4,
+      "maxTime": "2-00:00:00",
+      "preemptable": false,
+      "notes": "For jobs that use whole GPU nodes, up to 4 of them. Each node has 4 V100 GPUs, 40 cores and about 384 GB."
+    },
+    {
+      "name": "gpu-shared",
+      "kind": "gpu",
+      "coresPerNode": 40,
+      "memPerNodeGB": 384,
+      "gpusPerNode": 4,
+      "gpuTypes": [],
+      "maxNodesPerUser": 1,
+      "maxTime": "2-00:00:00",
+      "preemptable": false,
+      "notes": "For jobs that use fewer than 4 GPUs on one node. You pay only for what you ask for."
+    },
+    {
+      "name": "gpu-debug",
+      "kind": "gpu",
+      "coresPerNode": 40,
+      "memPerNodeGB": 384,
+      "gpusPerNode": 2,
+      "gpuTypes": [],
+      "maxNodesPerUser": 2,
+      "maxTime": "00:30:00",
+      "preemptable": false,
+      "notes": "For GPU tests of up to 2 GPUs and 30 minutes."
+    },
+    {
+      "name": "gpu-preempt",
+      "kind": "gpu",
+      "coresPerNode": 40,
+      "memPerNodeGB": 384,
+      "gpusPerNode": 4,
+      "gpuTypes": [],
+      "maxNodesPerUser": 1,
+      "maxTime": "7-00:00:00",
+      "preemptable": true,
+      "notes": "For GPU jobs of up to 7 days on one node that can be stopped early. Save progress as you go."
+    }
+  ]
+}

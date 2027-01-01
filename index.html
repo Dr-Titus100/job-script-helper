@@ -69,7 +69,7 @@
           </label>
           <p id="partition-info" class="hint"></p>
           <label class="field" id="instance-field" hidden>
-            <span>EC2 instance type <small>(leave empty for any in the queue)</small></span>
+            <span><span id="instance-label">EC2 instance type</span> <small>(leave empty for any in the partition)</small></span>
             <input name="instanceType" type="text" autocomplete="off" spellcheck="false" placeholder="such as c6i.2xlarge or g5.xlarge" />
           </label>
         </fieldset>
@@ -150,10 +150,10 @@
         </fieldset>
 
         <fieldset>
-          <legend>Data in Amazon S3</legend>
+          <legend>Data in cloud storage</legend>
           <label class="check">
             <input name="s3Enabled" type="checkbox" />
-            <span>Copy input files from S3 and upload the results when the job ends</span>
+            <span>Copy input files from Amazon S3, Google Cloud Storage or Azure Blob Storage, and upload the results when the job ends</span>
           </label>
           <div id="s3-details" hidden>
             <label class="field">
@@ -172,9 +172,10 @@
             </div>
             <p class="hint">
               Save your output in <code>"$RESULTS_DIR"</code>. For a job array that is a separate folder for each task.
-              Each job uploads to its own S3 folder named after the job ID, and a failed copy stops the job. The nodes
-              need the AWS CLI and permission to use the bucket. On AWS clusters that comes from the instance role, so no
-              keys go in the script.
+              The address picks the tool: s3:// uses the AWS CLI, gs:// uses gcloud, and
+              https://ACCOUNT.blob.core.windows.net/CONTAINER/ uses azcopy. Each job uploads to its own folder named after
+              the job ID, and a failed copy stops the job. On cloud clusters the nodes sign in with their own identity, so
+              no keys go in the script.
             </p>
           </div>
         </fieldset>

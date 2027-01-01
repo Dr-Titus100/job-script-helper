@@ -1,0 +1,79 @@
+{
+  "id": "frontier",
+  "name": "Frontier (OLCF)",
+  "checked": "2027-01-01",
+  "sources": [
+    "https://docs.olcf.ornl.gov/systems/frontier_user_guide.html"
+  ],
+  "reportUrl": "https://github.com/Dr-Titus100/slurm-script-helper/issues/new?title=Frontier%20preset%20is%20out%20of%20date",
+  "defaultPartition": "batch",
+  "accountRequired": true,
+  "gpuFlag": "gpus-per-node",
+  "moduleHints": ["PrgEnv-gnu", "rocm", "craype-accel-amd-gfx90a"],
+  "notes": "Every job must name your OLCF project, such as abc123, in the account field. Frontier gives each job whole nodes, so you do not share a node with anyone. Each node has 8 AMD GPUs (MI250X dies), 56 cores that jobs can use and 512 GB. Slurm counts 2 threads per core, so 1 core is 2 CPUs. Code needs ROCm or HIP, because CUDA does not run on AMD GPUs.",
+  "partitions": [
+    {
+      "name": "batch",
+      "kind": "gpu",
+      "coresPerNode": 112,
+      "threadsPerCore": 2,
+      "memPerNodeGB": 512,
+      "gpusPerNode": 8,
+      "gpuTypes": [],
+      "maxNodesPerUser": null,
+      "maxTime": "12:00:00",
+      "nodeTimeLimits": [
+        { "maxNodes": 91, "maxTime": "02:00:00" },
+        { "maxNodes": 183, "maxTime": "06:00:00" },
+        { "maxNodes": 9472, "maxTime": "12:00:00" }
+      ],
+      "preemptable": false,
+      "notes": "The default, for production work. The time limit depends on job size. Jobs of up to 91 nodes get 2 hours, up to 183 nodes get 6 hours, and larger jobs get 12 hours. For small jobs that need longer, use extended."
+    },
+    {
+      "name": "debug",
+      "label": "batch with the debug QOS",
+      "partition": "batch",
+      "qos": "debug",
+      "kind": "gpu",
+      "coresPerNode": 112,
+      "threadsPerCore": 2,
+      "memPerNodeGB": 512,
+      "gpusPerNode": 8,
+      "gpuTypes": [],
+      "maxNodesPerUser": null,
+      "maxTime": "02:00:00",
+      "preemptable": false,
+      "notes": "For short tests of up to 2 hours. These start sooner than batch jobs of the same size. You can have one debug job at a time, and production work is not allowed here."
+    },
+    {
+      "name": "develop",
+      "label": "service with the develop QOS",
+      "partition": "service",
+      "qos": "develop",
+      "kind": "gpu",
+      "coresPerNode": 112,
+      "threadsPerCore": 2,
+      "memPerNodeGB": 512,
+      "gpusPerNode": 8,
+      "gpuTypes": [],
+      "maxNodesPerUser": 4,
+      "maxTime": "02:00:00",
+      "preemptable": false,
+      "notes": "For tests of up to 4 nodes and 2 hours on a separate set of nodes, so they do not wait behind batch jobs. You can have one running and one waiting."
+    },
+    {
+      "name": "extended",
+      "kind": "gpu",
+      "coresPerNode": 112,
+      "threadsPerCore": 2,
+      "memPerNodeGB": 512,
+      "gpusPerNode": 8,
+      "gpuTypes": [],
+      "maxNodesPerUser": 64,
+      "maxTime": "1-00:00:00",
+      "preemptable": false,
+      "notes": "For small jobs that run long, up to 64 nodes and 24 hours. You can have one running and one waiting."
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "id": "google-cloud",
+  "name": "Google Cloud (Cluster Toolkit)",
+  "cloud": "gcp",
+  "checked": "2027-01-01",
+  "sources": [
+    "https://docs.cloud.google.com/cluster-toolkit/docs/modules/slurm-nodeset",
+    "https://github.com/GoogleCloudPlatform/cluster-toolkit/blob/main/community/modules/compute/schedmd-slurm-gcp-v6-partition/README.md",
+    "https://github.com/GoogleCloudPlatform/cluster-toolkit/blob/main/examples/hpc-slurm.yaml"
+  ],
+  "reportUrl": "https://github.com/Dr-Titus100/slurm-script-helper/issues/new?title=Google%20Cloud%20preset%20is%20out%20of%20date",
+  "defaultPartition": "",
+  "accountRequired": false,
+  "moduleHints": [],
+  "notes": "Cluster Toolkit builds the cluster from a blueprint, and each partition starts VMs of the machine type the blueprint names, such as c2-standard-60. Type the partition name. Run sinfo to see them. Nodes start when a job needs them, so the first job can wait a few minutes. Partitions are exclusive unless the admin changed that, so each job gets whole nodes that are deleted when it ends. Use gs:// addresses under cloud storage to copy data from Cloud Storage.",
+  "partitions": []
+}

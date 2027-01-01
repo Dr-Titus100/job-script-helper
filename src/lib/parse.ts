@@ -1,5 +1,5 @@
-import type { JobForm, MailType, ScriptLine, Severity, Warning } from './types';
-import { defaultForm, getPreset } from './presets';
+import type { JobForm, MailType, Partition, ScriptLine, Severity, Warning } from './types';
+import { INSTANCE_PATTERN, defaultForm, getPreset, instanceStyle } from './presets';
 import { validate } from './validate';
 import { s3After, s3Before } from './s3';
 import { describeMinutes, parseSlurmTime } from './time';
@@ -46,6 +46,12 @@ const COMMANDS: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^aws\s+s3\s+cp\s+"?(s3:\/\/\S+?)"?\s/, (m) => `Copies ${m[1]} from S3 into the job.`],
   [/^aws\s+s3\s+cp\s/, () => 'Copies files to S3.'],
   [/^aws\s+s3\b/, () => 'Works with files in Amazon S3.'],
+  [/^gcloud\s+storage\s+rsync\b/, () => 'Copies a folder to or from Google Cloud Storage, skipping files that are already there and unchanged.'],
+  [/^gcloud\s+storage\s+cp\b/, () => 'Copies files to or from Google Cloud Storage.'],
+  [/^(gcloud\s+storage|gsutil)\b/, () => 'Works with files in Google Cloud Storage.'],
+  [/^azcopy\s+(copy|cp|sync)\b/, () => 'Copies files to or from Azure Blob Storage with azcopy.'],
+  [/^azcopy\s+login\b/, () => 'Signs azcopy in to Azure.'],
+  [/^export\s+AZCOPY_AUTO_LOGIN_TYPE=MSI$/, () => 'Tells azcopy to sign in with the managed identity of the VM, so no keys go in the script.'],
   [/^status=\$\?$/, () => 'Saves the exit code of the command before it, so the script can report it later.'],
   [/^exit\s+"?\$status"?$/, () => 'Ends the job with the saved exit code, so a failed run still shows as failed.'],
   [/^mkdir\b/, () => 'Creates a folder.'],
@@ -228,9 +234,12 @@ function toForm(opts: Map<string, string>, presetId: string, modules: string[], 
   const qos = opts.get('qos');
   const constraint = opts.get('constraint');
   const part = opts.get('partition');
-  const match = preset.partitions.find((p) =>
-    p.partition === null ? p.qos === qos && p.constraint === constraint : (p.partition ?? p.name) === part,
-  );
+  // Several entries can share one Slurm partition and differ by QOS, as batch and debug do on Frontier.
+  // An entry that names a QOS matches only that QOS, so a debug job is not read as a batch job.
+  const samePartition = (p: Partition) => (p.partition ?? p.name) === part;
+  const match =
+    preset.partitions.find((p) => (p.partition === null ? p.qos === qos && p.constraint === constraint : samePartition(p) && p.qos === qos)) ??
+    preset.partitions.find((p) => p.partition !== null && samePartition(p) && !p.qos);
   form.partition = match ? match.name : part ?? (preset.partitions.length ? preset.defaultPartition : '');
   form.nodes = int(opts.get('nodes')?.split('-')[0], 1);
   const perNode = opts.get('ntasks-per-node');
@@ -283,7 +292,7 @@ function toForm(opts: Map<string, string>, presetId: string, modules: string[], 
   if (!opts.has('ntasks')) handled.add('ntasks-per-node');
   if (match && match.qos === qos) handled.add('qos');
   if (match && match.constraint === constraint) handled.add('constraint');
-  else if (preset.aws && constraint && /^[a-z][a-z0-9-]*\.[a-z0-9-]+$/.test(constraint)) {
+  else if (instanceStyle(preset) && constraint && INSTANCE_PATTERN[instanceStyle(preset)!].test(constraint)) {
     form.instanceType = constraint;
     handled.add('constraint');
   }
@@ -340,22 +349,26 @@ function takeS3(form: JobForm, commands: string[], isComment: (c: string) => boo
   if (start === -1) return commands;
   const rest = real.slice(start);
   const cand: JobForm = { ...form, s3Enabled: true, s3Input: '', s3Output: '', s3Results: 'results' };
-  let i = 0;
-  const inDir = /^aws s3 sync "(s3:\/\/[^"]+\/)" "[^"]+\/" \|\| /.exec(rest[0]?.c ?? '');
-  const inFile = /^aws s3 cp "(s3:\/\/[^"]+)" \. \|\| /.exec(rest[0]?.c ?? '');
-  if (inDir || inFile) {
-    cand.s3Input = (inDir ?? inFile)![1];
-    i = 1;
+  // Pull the addresses out of lines shaped like ours. Regenerating and comparing below decides whether they really are ours.
+  const address = '((?:s3|gs):\\/\\/[^"$]+|https:\\/\\/[a-z0-9]+\\.blob\\.core\\.windows\\.net\\/[^"$]+)';
+  let i = rest[0]?.c === 'export AZCOPY_AUTO_LOGIN_TYPE=MSI' ? 1 : 0;
+  const copyLine = new RegExp(`^(?:aws s3 (?:sync|cp)|gcloud storage (?:rsync --recursive|cp)|azcopy copy) "${address}" (?:\\.|"[^"]+/") (?:--recursive )?\\|\\| `);
+  // Google Cloud and Azure folder copies start with a mkdir line.
+  const skip = /^mkdir -p "[^"$]+"$/.test(rest[i]?.c ?? '') && copyLine.test(rest[i + 1]?.c ?? '') ? 1 : 0;
+  const copyIn = copyLine.exec(rest[i + skip]?.c ?? '');
+  if (copyIn) {
+    cand.s3Input = copyIn[1].replace(/\/\*$/, '/');
+    i += skip + 1;
   }
   const n = rest.length;
   const dir = /^export RESULTS_DIR="([^"$]+?)(?:\/task-\$SLURM_ARRAY_TASK_ID)?"$/.exec(rest[i]?.c ?? '');
   const out =
     dir && n - i >= 5 && rest[n - 3].c === 'status=$?' && rest[n - 1].c === 'exit $status'
-      ? /^aws s3 sync "\$RESULTS_DIR\/" "(s3:\/\/[^"$]+?)\/job-\$SLURM_(?:JOB_ID|ARRAY_JOB_ID\/task-\$SLURM_ARRAY_TASK_ID)\/" \|\| status=\$\?$/.exec(rest[n - 2].c)
+      ? new RegExp(`^(?:aws s3 sync|gcloud storage rsync --recursive|azcopy copy) "\\$RESULTS_DIR\\/\\*?" "${address}\\/job-\\$SLURM_(?:JOB_ID|ARRAY_JOB_ID\\/task-\\$SLURM_ARRAY_TASK_ID)\\/"(?: --recursive)? \\|\\| status=\\$\\?$`).exec(rest[n - 2].c)
       : null;
   if (out) {
     cand.s3Results = dir![1];
-    cand.s3Output = `${out[1]}/`;
+    cand.s3Output = `${out[1].replace(/\/+$/, '')}/`;
   }
   if (!cand.s3Input && !cand.s3Output) return commands;
   const before = s3Before(cand).map((l) => l.text);
