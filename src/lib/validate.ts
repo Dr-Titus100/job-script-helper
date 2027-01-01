@@ -1,5 +1,6 @@
 import type { JobForm, Preset, Severity, Warning } from './types';
-import { getPartition, partitionLabel } from './presets';
+import { INSTANCE_PATTERN, getPartition, partitionLabel } from './presets';
+import { STORAGE_NAME, storageKind, type StorageKind } from './s3';
 import { commandLines, extraOptions, outputPath, splitModules } from './generate';
 import { parseOptions } from './options';
 import { describeMinutes, parseSlurmTime, toMinutes } from './time';
@@ -211,8 +212,9 @@ export function validate(form: JobForm, preset: Preset): Warning[] {
   if (NEEDS_SOFTWARE.test(commands) && !modules.length && !form.condaEnv.trim()) {
     add('software-not-loaded', 'warning', 'The command runs a program such as Python or R, but no module or conda environment is loaded. The job may get an old system version or fail with "command not found".', 'modules');
   }
-  if (LAUNCHERS.test(commands) && /^\s*(mpirun|mpiexec)/m.test(commands) && !modules.some((m) => /mpi/i.test(m))) {
-    add('mpi-not-loaded', 'warning', 'The command uses mpirun, but no MPI module is loaded. Load the same MPI module you compiled with.', 'modules');
+  const mpiLauncher = /^\s*(mpirun|mpiexec)/m.exec(commands)?.[1];
+  if (mpiLauncher && !preset.mpiLoaded && !modules.some((m) => /mpi/i.test(m))) {
+    add('mpi-not-loaded', 'warning', `The command uses ${mpiLauncher}, but no MPI module is loaded. Load the same MPI module you compiled with.`, 'modules');
   }
   if (/^\s*cd(\s+~\/?)?\s*$/m.test(commands)) {
     add('cd-home', 'note', 'Jobs start in the folder you submit from. A bare cd moves to your home folder, which may not be what you want.', 'command');
@@ -222,10 +224,21 @@ export function validate(form: JobForm, preset: Preset): Warning[] {
     add('exclusive-small', 'note', 'You reserve whole nodes but use less than half the cores. That makes the wait longer and blocks other users.', 'exclusive');
   }
 
+  // Azure CycleCloud
+  if (form.format === 'slurm' && preset.cloud === 'azure') {
+    const type = form.instanceType.trim();
+    if (type && !INSTANCE_PATTERN.azure.test(type)) {
+      add('instance-type-format', 'warning', `"${type}" does not look like an Azure VM size. They look like Standard_F4s_v2 or Standard_NC24ads_A100_v4.`, 'instanceType');
+    }
+    if (type) {
+      add('azure-dynamic', 'note', 'Only dynamic partitions tag nodes with their VM size. The hpc, htc and gpu partitions each have one size, so leave the VM size empty there.', 'instanceType');
+    }
+  }
+
   // AWS clusters
   if (form.format === 'slurm' && preset.aws) {
     const type = form.instanceType.trim();
-    if (type && !/^[a-z][a-z0-9-]*\.[a-z0-9-]+$/.test(type)) {
+    if (type && !INSTANCE_PATTERN.aws.test(type)) {
       add('instance-type-format', 'warning', `"${type}" does not look like an EC2 instance type. They look like c6i.2xlarge or g5.xlarge, in lower case.`, 'instanceType');
     }
     if (type && preset.aws === 'pcs') {
@@ -239,22 +252,28 @@ export function validate(form: JobForm, preset: Preset): Warning[] {
     }
   }
 
-  // Amazon S3
+  // Cloud storage
   const keyPattern = /AWS_SECRET_ACCESS_KEY|aws_secret_access_key|\bAKIA[0-9A-Z]{16}\b|aws\s+configure\s+set/;
   if (keyPattern.test(form.command) || keyPattern.test(form.extraDirectives)) {
     add('aws-keys-in-script', 'error', 'The script holds AWS keys, so anyone who can read it or the job details can see them. Use the instance role on AWS, or an AWS profile set up on the cluster.', 'command');
+  }
+  const cloudKeyPattern = /AccountKey=|AZCOPY_SPA_CLIENT_SECRET|AZURE_CLIENT_SECRET|[?&]sig=|"private_key"\s*:/;
+  const addresses = form.s3Enabled ? `${form.s3Input}\n${form.s3Output}` : '';
+  if (cloudKeyPattern.test(form.command) || cloudKeyPattern.test(form.extraDirectives) || cloudKeyPattern.test(addresses)) {
+    add('cloud-keys-in-script', 'error', 'The script holds a storage key, a SAS token or a client secret, so anyone who can read it or the job details can see it. Let the nodes sign in with their own identity, such as a managed identity on Azure or a service account on Google Cloud.', form.s3Enabled && cloudKeyPattern.test(addresses) ? 's3Input' : 'command');
   }
   if (form.s3Enabled) {
     const input = form.s3Input.trim();
     const output = form.s3Output.trim();
     if (!input && !output) {
-      add('s3-empty', 'warning', 'S3 copying is on, but no S3 path is set. Fill in where to copy from, where to upload to, or both.', 's3Input');
+      add('s3-empty', 'warning', 'Copying to and from cloud storage is on, but no address is set. Fill in where to copy from, where to upload to, or both.', 's3Input');
     }
-    if (input && !/^s3:\/\/[a-z0-9][a-z0-9.-]+[a-z0-9]/.test(input)) {
-      add('s3-input-url', 'error', `"${input}" is not an S3 path. It should start with s3:// and the bucket name, such as s3://my-bucket/data/.`, 's3Input');
+    const shapes = 'Use s3://bucket/path/ for Amazon S3, gs://bucket/path/ for Google Cloud Storage, or https://ACCOUNT.blob.core.windows.net/CONTAINER/path/ for Azure.';
+    if (input && !storageKind(input)) {
+      add('s3-input-url', 'error', `"${input}" is not a storage address this page knows. ${shapes}`, 's3Input');
     }
-    if (output && !/^s3:\/\/[a-z0-9][a-z0-9.-]+[a-z0-9]/.test(output)) {
-      add('s3-output-url', 'error', `"${output}" is not an S3 path. It should start with s3:// and the bucket name, such as s3://my-bucket/results/.`, 's3Output');
+    if (output && !storageKind(output)) {
+      add('s3-output-url', 'error', `"${output}" is not a storage address this page knows. ${shapes}`, 's3Output');
     }
     if (input.endsWith('/') && form.arrayEnabled) {
       add('s3-array-input', 'note', 'Every array task downloads the whole input folder. For a big folder, copy only the file each task needs in your command.', 's3Input');
@@ -265,14 +284,22 @@ export function validate(form: JobForm, preset: Preset): Warning[] {
     } else if (output && !commands.includes('RESULTS_DIR') && !commands.includes(dir)) {
       add('s3-results-unused', 'note', `Only files in ${dir}/ get uploaded. Save your output there, or use "$RESULTS_DIR" in your command.`, 's3Results');
     }
-    add(
-      's3-credentials',
-      'note',
-      preset.aws
-        ? 'The nodes reach S3 through their instance role, so no keys go in the script. The role needs read access to the input and write access to the results.'
-        : 'The nodes need the AWS CLI and permission to use the bucket. Ask your admin how that is set up on this cluster.',
-      's3Input',
-    );
+    const kinds = new Set([input, output].filter(Boolean).map((u) => storageKind(u)).filter((k): k is StorageKind => k !== null));
+    const home = { s3: preset.aws, gcs: preset.cloud === 'gcp', azure: preset.cloud === 'azure' };
+    const how = {
+      s3: 'The nodes reach S3 through their instance role, so no keys go in the script. The role needs read access to the input and write access to the results.',
+      gcs: 'The nodes reach Cloud Storage through their service account, so no keys go in the script. It needs read access to the input and write access to the results.',
+      azure: 'The nodes reach Blob Storage through their managed identity, so no keys go in the script. It needs Storage Blob Data Reader on the input and Contributor on the results.',
+    };
+    const tool = { s3: 'the AWS CLI', gcs: 'gcloud', azure: 'azcopy' };
+    for (const k of kinds) {
+      add(
+        kinds.size > 1 ? `s3-credentials-${k}` : 's3-credentials',
+        'note',
+        home[k] ? how[k] : `The nodes need ${tool[k]} and permission to use ${STORAGE_NAME[k]}. Ask your admin how that is set up on this cluster.`,
+        's3Input',
+      );
+    }
   }
 
   // Options typed in the "other options" field

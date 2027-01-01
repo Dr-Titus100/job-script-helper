@@ -24,6 +24,11 @@ A preset tells the page which partitions a cluster has and what their limits are
 | `moduleHints` | Modules shown as quick picks |
 | `notes` | One or two sentences shown under the preset |
 | `aws` | Optional. `parallelcluster` or `pcs` for clusters on AWS, which turns on the instance type field and AWS notes |
+| `cloud` | Optional. `gcp` or `azure` for Slurm clusters on Google Cloud or Azure. `azure` turns on the VM size field |
+| `gpuFlag` | Optional. `gpus-per-node` to ask for GPUs with `--gpus-per-node`. The default writes `--gres=gpu:N` |
+| `mpiLoaded` | Optional. `true` when an MPI library is loaded by default, so the page does not ask for an MPI module |
+| `scheduler` | Optional. `pbs` for a PBS Pro cluster. The preset then shows up when PBS Pro is picked |
+| `pbs` | Optional PBS settings: `wholeNodes` (`true` when jobs always get whole nodes) and `filesystems` (the value for `-l filesystems=`) |
 | `partitions` | One entry per partition, described below |
 
 Each partition has:
@@ -36,6 +41,8 @@ Each partition has:
 | `qos` | Optional QOS to write as `--qos` |
 | `constraint` | Optional node feature to write as `--constraint` |
 | `minTime` | Optional shortest time limit the queue accepts, as `D-HH:MM:SS` |
+| `minNodes` | Optional. Fewest nodes a job here may ask for |
+| `nodeTimeLimits` | Optional. Time limits that grow with job size, smallest first, as `[{ "maxNodes": 91, "maxTime": "02:00:00" }]` |
 | `threadsPerCore` | Optional. Set to 2 when Slurm counts each hardware thread as a CPU |
 | `kind` | `cpu` or `gpu` |
 | `coresPerNode` | CPUs Slurm can give on the largest node (threads, when `threadsPerCore` is 2), or `null` if unknown |

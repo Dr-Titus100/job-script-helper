@@ -9,11 +9,15 @@
   "defaultPartition": "debug",
   "accountRequired": true,
   "scheduler": "pbs",
+  "mpiLoaded": true,
   "pbs": {
     "wholeNodes": true,
     "filesystems": "home:flare"
   },
-  "moduleHints": ["frameworks", "oneapi"],
+  "moduleHints": [
+    "frameworks",
+    "oneapi"
+  ],
   "notes": "Aurora runs PBS Pro, so this preset writes a PBS script. Every job must name your ALCF project in the account field. Each node has 104 cores, 1 TB of memory and 6 Intel GPUs with 2 tiles each. Start MPI programs with mpiexec and set ranks per node with -ppn. Submit from your project folder, not your home folder.",
   "partitions": [
     {
@@ -68,9 +72,18 @@
       "minTime": "00:05:00",
       "maxTime": "1-00:00:00",
       "nodeTimeLimits": [
-        { "maxNodes": 1024, "maxTime": "12:00:00" },
-        { "maxNodes": 1999, "maxTime": "18:00:00" },
-        { "maxNodes": 10624, "maxTime": "1-00:00:00" }
+        {
+          "maxNodes": 1024,
+          "maxTime": "12:00:00"
+        },
+        {
+          "maxNodes": 1999,
+          "maxTime": "18:00:00"
+        },
+        {
+          "maxNodes": 10624,
+          "maxTime": "1-00:00:00"
+        }
       ],
       "preemptable": false,
       "notes": "For production jobs of 256 nodes or more. PBS routes them by size. Up to 1,024 nodes get 12 hours, up to 1,999 get 18 hours, and larger jobs get 24 hours. Smaller jobs go to debug-scaling or capacity."

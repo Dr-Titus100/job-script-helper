@@ -62,6 +62,8 @@ export interface Preset {
   gpuFlag?: 'gres' | 'gpus-per-node';
   /** The scheduler the cluster runs, when it is not Slurm. Such presets are offered under that scheduler. */
   scheduler?: 'pbs';
+  /** True when an MPI library is loaded by default, so mpiexec works with no module line. */
+  mpiLoaded?: boolean;
   /** PBS settings for clusters that run PBS Pro. */
   pbs?: {
     /** Jobs always get whole nodes, so the script asks only for a node count and spreads the chunks out. */
@@ -69,6 +71,8 @@ export interface Preset {
     /** Value for -l filesystems=, on clusters that make jobs name the file systems they use. */
     filesystems?: string;
   };
+  /** Set for Slurm clusters on Google Cloud or Azure, whose nodes are VMs started on demand. */
+  cloud?: 'gcp' | 'azure';
   /** Set for clusters on AWS, whose nodes are EC2 instances started on demand. */
   aws?: 'parallelcluster' | 'pcs';
   partitions: Partition[];

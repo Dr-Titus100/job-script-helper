@@ -302,3 +302,43 @@ describe('Aurora', () => {
     expect(found).not.toContain('gpu-partition-no-gpu');
   });
 });
+
+describe('cloud storage checks', () => {
+  const on = (id: string, form: Partial<JobForm>) =>
+    validate({ ...defaultForm(id), s3Enabled: true, command: 'python a.py "$RESULTS_DIR"', ...form }, getPreset(id)).map((w) => w.id);
+
+  it('knows all three kinds of address', () => {
+    for (const s3Input of ['s3://bucket/in/', 'gs://bucket/in/', 'https://acct.blob.core.windows.net/c/in/']) {
+      expect(on('generic', { s3Input })).not.toContain('s3-input-url');
+    }
+    expect(on('generic', { s3Input: 'gcs://bucket/in/' })).toContain('s3-input-url');
+    expect(on('generic', { s3Output: 'https://example.com/out/' })).toContain('s3-output-url');
+  });
+
+  it('flags a SAS token or account key', () => {
+    expect(on('azure-cyclecloud', { s3Input: 'https://acct.blob.core.windows.net/c/in/?sv=2024&sig=abc' })).toContain('cloud-keys-in-script');
+    expect(on('generic', { command: 'export AZURE_CLIENT_SECRET=x\npython a.py' })).toContain('cloud-keys-in-script');
+  });
+
+  it('says how each cloud signs in', () => {
+    const notes = (id: string, s3Input: string) =>
+      validate({ ...defaultForm(id), s3Enabled: true, s3Input }, getPreset(id)).find((w) => w.id === 's3-credentials')?.message ?? '';
+    expect(notes('google-cloud', 'gs://bucket/in/')).toContain('service account');
+    expect(notes('azure-cyclecloud', 'https://acct.blob.core.windows.net/c/in/')).toContain('managed identity');
+    expect(notes('borah', 'gs://bucket/in/')).toContain('gcloud');
+  });
+
+  it('checks Azure VM sizes', () => {
+    expect(on('azure-cyclecloud', { s3Enabled: false, instanceType: 'f4s_v2' })).toContain('instance-type-format');
+    expect(on('azure-cyclecloud', { s3Enabled: false, instanceType: 'Standard_F4s_v2' })).not.toContain('instance-type-format');
+  });
+});
+
+describe('MPI module check', () => {
+  it('names the launcher and trusts clusters that load MPI by default', () => {
+    const w = validate({ ...base, command: 'mpiexec -n 4 ./a', ntasks: 4 }, borah).find((x) => x.id === 'mpi-not-loaded');
+    expect(w?.message).toContain('uses mpiexec');
+    const aurora = validate({ ...defaultForm('aurora'), command: 'mpiexec -n 4 ./a', ntasks: 4 }, getPreset('aurora')).map((x) => x.id);
+    expect(aurora).not.toContain('mpi-not-loaded');
+  });
+});

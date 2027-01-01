@@ -225,3 +225,28 @@ test('AWS ParallelCluster with S3 copying', async ({ page }) => {
   await expect(page.locator('#instance-field')).toBeHidden();
   await expect(script).toContainText('job-$LSB_JOBID/');
 });
+
+test('Google Cloud and Azure copy with their own tools', async ({ page }) => {
+  await page.selectOption('#cluster', 'google-cloud');
+  await expect(page.locator('#instance-field')).toBeHidden();
+  await page.fill('#partition-text', 'compute');
+  await page.check('[name=s3Enabled]');
+  await page.fill('[name=s3Input]', 'gs://my-lab-data/reads/');
+  await page.fill('[name=s3Output]', 'gs://my-lab-data/aligned/');
+  const script = page.locator('#script');
+  await expect(script).toContainText('gcloud storage rsync --recursive "gs://my-lab-data/reads/" "reads/"');
+  await expect(page.locator('#warnings [data-id="s3-credentials"]')).toContainText('service account');
+
+  await page.selectOption('#cluster', 'azure-cyclecloud');
+  await expect(page.locator('#instance-field')).toBeVisible();
+  await expect(page.locator('#instance-label')).toHaveText('VM size');
+  await page.fill('#partition-text', 'dynamic');
+  await page.fill('[name=instanceType]', 'Standard_F4s_v2');
+  await page.fill('[name=s3Input]', 'https://mylab.blob.core.windows.net/data/in/');
+  await page.fill('[name=s3Output]', 'https://mylab.blob.core.windows.net/data/out/');
+  await expect(script).toContainText('#SBATCH --constraint=Standard_F4s_v2');
+  await expect(script).toContainText('export AZCOPY_AUTO_LOGIN_TYPE=MSI');
+  await expect(script).toContainText('azcopy copy "$RESULTS_DIR/*"');
+  await page.locator('#script .line', { hasText: 'AZCOPY_AUTO_LOGIN_TYPE' }).click();
+  await expect(page.locator('#explain')).toContainText('managed identity');
+});

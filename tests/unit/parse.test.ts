@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DIRECTIVES, explainScript, parseMemMB, parseOptions, parseTimeValue } from '../../src/lib/parse';
+import { defaultForm } from '../../src/lib/presets';
+import type { JobForm } from '../../src/lib/types';
 import { generateScript } from '../../src/lib/generate';
 import { CASES } from './cases';
 
@@ -194,4 +196,23 @@ describe('AWS scripts', () => {
     expect(text).toMatch(/aws s3 sync "s3:\/\/my-lab-data\/inputs\/" "inputs\/" \|\| .* => Copies the S3 folder .* If the copy fails/);
     expect(text).toContain('status=$? => Saves the exit code');
   });
+});
+
+describe('cloud storage lines read back into the form', () => {
+  const cases: Partial<JobForm>[] = [
+    { cluster: 'azure-cyclecloud', s3Input: 'https://mylab.blob.core.windows.net/data/in/', s3Output: '' },
+    { cluster: 'azure-cyclecloud', s3Input: '', s3Output: 'https://mylab.blob.core.windows.net/data/out/', arrayEnabled: true },
+    { cluster: 'google-cloud', s3Input: 'gs://bucket/one.csv', s3Output: 'gs://bucket/out/' },
+    { cluster: 'borah', s3Input: 'gs://bucket/in/', s3Output: 's3://other/out/' },
+  ];
+  for (const c of cases) {
+    it(`${c.cluster} ${c.s3Input || c.s3Output}`, () => {
+      const form: JobForm = { ...defaultForm(c.cluster), ...c, s3Enabled: true, command: 'python run.py "$RESULTS_DIR"' };
+      const back = explainScript(generateScript(form), form.cluster).form;
+      expect(back.s3Enabled).toBe(true);
+      expect(back.s3Input).toBe(form.s3Input);
+      expect(back.s3Output).toBe(form.s3Output);
+      expect(back.command).toBe(form.command);
+    });
+  }
 });

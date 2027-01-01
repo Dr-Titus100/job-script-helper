@@ -267,6 +267,36 @@ export const CASES: Record<string, JobForm> = {
     command: 'python predict.py --model model.pt --shard $SLURM_ARRAY_TASK_ID --out "$RESULTS_DIR"',
   },
 
+  'gcp-gcs': {
+    ...defaultForm('google-cloud'),
+    jobName: 'align',
+    partition: 'compute',
+    cpusPerTask: 30,
+    memGB: 100,
+    hours: 3,
+    s3Enabled: true,
+    s3Input: 'gs://my-lab-data/reads/',
+    s3Output: 'gs://my-lab-data/aligned/',
+    command: 'python align.py reads/ "$RESULTS_DIR"',
+  },
+
+  'azure-blob-array': {
+    ...defaultForm('azure-cyclecloud'),
+    jobName: 'render',
+    partition: 'dynamic',
+    instanceType: 'Standard_F4s_v2',
+    cpusPerTask: 4,
+    memGB: 7,
+    hours: 2,
+    arrayEnabled: true,
+    arraySpec: '1-20',
+    output: 'logs/%x-%A_%a.out',
+    s3Enabled: true,
+    s3Input: 'https://mylab.blob.core.windows.net/scenes/frame.blend',
+    s3Output: 'https://mylab.blob.core.windows.net/renders/',
+    command: 'python render.py frame.blend "$SLURM_ARRAY_TASK_ID" "$RESULTS_DIR"',
+  },
+
   'pbs-s3-array': {
     ...defaultForm('generic'),
     format: 'pbs',

@@ -1,5 +1,5 @@
 import './style.css';
-import { defaultForm, getPartition, getPreset, presetsFor, usableWith } from './lib/presets';
+import { defaultForm, getPartition, getPreset, instanceStyle, presetsFor, usableWith } from './lib/presets';
 import { generateLines, generateScript } from './lib/generate';
 import { validate } from './lib/validate';
 import { decodeForm, encodeForm } from './lib/share';
@@ -58,7 +58,7 @@ function fillPartitionControl(): void {
     partitionSelect.value = form.partition;
   } else {
     partitionText.value = form.partition;
-    partitionText.placeholder = preset.aws ? 'queue name from sinfo, or empty for the default' : 'such as compute or gpu';
+    partitionText.placeholder = preset.aws || preset.cloud ? 'name from sinfo, or empty for the default' : 'such as compute or gpu';
   }
 }
 
@@ -238,7 +238,9 @@ function renderFormatInfo(): void {
     form.format === 'slurm'
       ? ''
       : form.format === 'pbs'
-        ? `The form stays the same and the script uses PBS Pro lines. Pick a PBS cluster such as Aurora from the cluster menu, or type your queue name and check its limits in your local docs.`
+        ? form.cluster === 'generic'
+          ? 'The form stays the same and the script uses PBS Pro lines. Pick a PBS cluster such as Aurora from the cluster menu, or type your queue name and check its limits in your local docs.'
+          : ''
         : `The form stays the same and the script uses LSF lines. Cluster presets are for Slurm and PBS, so type your queue name and check its limits in your local docs. Submit with bsub < job.sh, and keep the < sign.`;
   $<HTMLElement>('#preview-title').textContent = `Your ${form.format === 'slurm' ? 'Slurm' : form.format === 'pbs' ? 'PBS' : 'LSF'} script`;
 }
@@ -247,7 +249,10 @@ function updateOutputPlaceholder(): void {
   $<HTMLInputElement>('#output-input').placeholder = SCHEDULER[form.format].out[form.arrayEnabled ? 1 : 0];
   $<HTMLElement>('#array-details').hidden = !form.arrayEnabled;
   $<HTMLElement>('#s3-details').hidden = !form.s3Enabled;
-  $<HTMLElement>('#instance-field').hidden = form.format !== 'slurm' || !getPreset(form.cluster).aws;
+  const style = form.format === 'slurm' ? instanceStyle(getPreset(form.cluster)) : null;
+  $<HTMLElement>('#instance-field').hidden = !style;
+  $<HTMLElement>('#instance-label').textContent = style === 'azure' ? 'VM size' : 'EC2 instance type';
+  $<HTMLInputElement>('[name="instanceType"]').placeholder = style === 'azure' ? 'such as Standard_F4s_v2' : 'such as c6i.2xlarge or g5.xlarge';
 }
 
 function el(tag: string, attrs: Record<string, string> = {}, text?: string): HTMLElement {
@@ -344,6 +349,7 @@ function update(): void {
     form.gpuType = '';
     fillPartitionControl();
     renderPresetInfo();
+    renderFormatInfo();
   }
   const preset = getPreset(form.cluster);
   if (previous.partition !== form.partition && preset.partitions.length) {

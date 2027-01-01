@@ -49,6 +49,8 @@ const EXTRA: Partial<JobForm>[] = [
   { partition: 'ai', gpus: 1, memGB: 100 },
   { partition: 'batch', nodes: 1, ntasks: 1, hours: 5 },
   { partition: 'prod', nodes: 10, ntasks: 10 },
+  { s3Enabled: true, s3Input: 'gs://b/in/', s3Output: 'https://acct.blob.core.windows.net/c/out/?sig=x' },
+  { instanceType: 'f4', s3Enabled: true, s3Input: 'https://acct.blob.core.windows.net/c/in/' },
 ];
 
 describe('house style', () => {
