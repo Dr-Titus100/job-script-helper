@@ -561,6 +561,10 @@ summary:focus-visible {
   border-bottom: 1px solid var(--line);
 }
 
+.tabs[hidden] {
+  display: none;
+}
+
 .tabs button {
   font: inherit;
   font-weight: 600;
