@@ -4,6 +4,8 @@ This file lists the changes in each release. The format follows [Keep a Changelo
 
 ## [Unreleased]
 
+## [0.5.0] - 2027-01-01
+
 ### Added
 
 - An embed build for other sites. `npm run build` writes `job-script-helper.js` and `job-script-helper.css` to `dist-embed/`, and a host page opens either view in a box on its own page. The README's "Put it on another site" section shows how.
@@ -75,7 +77,8 @@ This file lists the changes in each release. The format follows [Keep a Changelo
 - A generic preset and a preset for Boise State's Borah.
 - Checks for the ten most common mistakes, such as a GPU on a CPU partition or more memory than a node has.
 
-[Unreleased]: https://github.com/Dr-Titus100/job-script-helper/compare/afc9a2b...main
+[Unreleased]: https://github.com/Dr-Titus100/job-script-helper/compare/v0.5.0...main
+[0.5.0]: https://github.com/Dr-Titus100/job-script-helper/releases/tag/v0.5.0
 [0.4.0]: https://github.com/Dr-Titus100/job-script-helper/pull/4
 [0.3.0]: https://github.com/Dr-Titus100/job-script-helper/pull/3
 [0.2.0]: https://github.com/Dr-Titus100/job-script-helper/pull/2
