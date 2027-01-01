@@ -5,8 +5,10 @@ import { expect, test, type Page } from '@playwright/test';
 const HOST = 'https://host.test';
 const page = (view: string, extra = '') => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
-<link rel="stylesheet" href="/jsh.css" /></head>
+<link rel="stylesheet" href="/jsh.css" />
+<style>.jsh { --card: rgb(1, 2, 3); }</style></head>
 <body><p id="host-text">Host page text with <code id="host-code">code</code>.</p>
+<label><input type="checkbox" name="commentLines" id="host-box" /> A host checkbox with the same name as one of the app's</label>
 <div data-job-script-helper data-view="${view}" ${extra}></div>
 <script type="module" src="/jsh.js"></script></body></html>`;
 
@@ -62,4 +64,21 @@ test('the app styles stay inside its box', async ({ page: p }) => {
   expect(outside).toEqual({ margin: '8px', background: 'rgba(0, 0, 0, 0)', code: 'monospace' });
   const inside = await p.locator('.jsh').evaluate((el) => getComputedStyle(el).getPropertyValue('--ink').trim());
   expect(inside).toMatch(/^#/);
+});
+
+test('a host rule on .jsh sets the app colours', async ({ page: p }) => {
+  await host(p);
+  await p.goto(`${HOST}/write/`);
+  await expect(p.locator('#script .line').first()).toBeVisible();
+  const card = await p.locator('.jsh').evaluate((el) => getComputedStyle(el).getPropertyValue('--card').trim());
+  expect(card).toBe('rgb(1, 2, 3)');
+});
+
+test('the app reads its own checkboxes, not ones on the host page', async ({ page: p }) => {
+  await host(p);
+  await p.goto(`${HOST}/write/`);
+  await expect(p.locator('#script .line').first()).toBeVisible();
+  await p.locator('.jsh [name=commentLines]').check();
+  await expect(p.locator('#script')).toContainText('# Sends the job to the "bsudfq" partition');
+  await expect(p.locator('#host-box')).not.toBeChecked();
 });

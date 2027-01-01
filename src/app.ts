@@ -127,7 +127,7 @@ export function start(root: HTMLElement, options: StartOptions = {}): void {
     (['jobName', 'account', 'nodes', 'ntasks', 'cpusPerTask', 'memGB', 'memMode', 'gpus', 'days', 'hours', 'minutes',
       'arraySpec', 'output', 'error', 'mailUser', 'modules', 'condaEnv', 'command', 'extraDirectives', 'instanceType', 's3Input', 's3Output', 's3Results'] as (keyof JobForm)[]).forEach(setValue);
     (['exclusive', 'arrayEnabled', 'commentLines', 's3Enabled'] as const).forEach((name) => {
-      const el = document.querySelector(`[name="${name}"]`) as HTMLInputElement;
+      const el = root.querySelector(`[name="${name}"]`) as HTMLInputElement;
       el.checked = form[name];
     });
     formEl.querySelectorAll<HTMLInputElement>('[name="mailTypes"]').forEach((el) => {
@@ -149,7 +149,7 @@ export function start(root: HTMLElement, options: StartOptions = {}): void {
 
   function readForm(): JobForm {
     const text = (name: string) => field<HTMLInputElement>(name)?.value ?? '';
-    const checked = (name: string) => (document.querySelector(`[name="${name}"]`) as HTMLInputElement).checked;
+    const checked = (name: string) => (root.querySelector(`[name="${name}"]`) as HTMLInputElement).checked;
     const format = (['slurm', 'pbs', 'lsf'].includes(formatSelect.value) ? formatSelect.value : 'slurm') as Format;
     // Each preset belongs to one scheduler. Under another one the plain preset applies.
     const chosen = getPreset(clusterSelect.value);
