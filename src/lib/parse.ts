@@ -1,4 +1,4 @@
-import type { JobForm, MailType, ScriptLine, Severity, Warning } from './types';
+import type { JobForm, MailType, Partition, ScriptLine, Severity, Warning } from './types';
 import { INSTANCE_PATTERN, defaultForm, getPreset, instanceStyle } from './presets';
 import { validate } from './validate';
 import { s3After, s3Before } from './s3';
@@ -234,9 +234,12 @@ function toForm(opts: Map<string, string>, presetId: string, modules: string[], 
   const qos = opts.get('qos');
   const constraint = opts.get('constraint');
   const part = opts.get('partition');
-  const match = preset.partitions.find((p) =>
-    p.partition === null ? p.qos === qos && p.constraint === constraint : (p.partition ?? p.name) === part,
-  );
+  // Several entries can share one Slurm partition and differ by QOS, as batch and debug do on Frontier.
+  // An entry that names a QOS matches only that QOS, so a debug job is not read as a batch job.
+  const samePartition = (p: Partition) => (p.partition ?? p.name) === part;
+  const match =
+    preset.partitions.find((p) => (p.partition === null ? p.qos === qos && p.constraint === constraint : samePartition(p) && p.qos === qos)) ??
+    preset.partitions.find((p) => p.partition !== null && samePartition(p) && !p.qos);
   form.partition = match ? match.name : part ?? (preset.partitions.length ? preset.defaultPartition : '');
   form.nodes = int(opts.get('nodes')?.split('-')[0], 1);
   const perNode = opts.get('ntasks-per-node');

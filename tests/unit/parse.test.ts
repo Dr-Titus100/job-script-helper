@@ -216,3 +216,25 @@ describe('cloud storage lines read back into the form', () => {
     });
   }
 });
+
+describe('partitions that differ only by QOS', () => {
+  const script = (qos: string) =>
+    `#!/bin/bash\n#SBATCH --account=abc123\n#SBATCH --partition=batch\n${qos}#SBATCH --nodes=100\n#SBATCH --time=04:00:00\nsrun ./a\n`;
+
+  it('reads Frontier batch with the debug QOS as debug', () => {
+    const r = explainScript(script('#SBATCH --qos=debug\n'), 'frontier');
+    expect(r.form.partition).toBe('debug');
+    expect(r.form.extraDirectives).toBe('');
+    expect(r.warnings.map((w) => w.id)).toContain('time-over-limit');
+  });
+
+  it('reads plain batch as batch', () => {
+    expect(explainScript(script(''), 'frontier').form.partition).toBe('batch');
+  });
+
+  it('keeps a QOS the preset does not know as an extra option', () => {
+    const r = explainScript(script('#SBATCH --qos=special\n'), 'frontier');
+    expect(r.form.partition).toBe('batch');
+    expect(r.form.extraDirectives).toContain('qos=special');
+  });
+});
