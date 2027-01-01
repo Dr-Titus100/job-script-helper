@@ -1,0 +1,90 @@
+{
+  "id": "lemhi",
+  "name": "Lemhi (Idaho C3+3)",
+  "checked": "2026-12-31",
+  "sources": [
+    "https://docs.c3plus3.org/docs/help/Tutorials/Partitions.html",
+    "https://c3plus3.org/lemhi"
+  ],
+  "reportUrl": "https://github.com/Dr-Titus100/slurm-script-helper/issues/new?title=Lemhi%20preset%20is%20out%20of%20date",
+  "defaultPartition": "reg",
+  "defaultTime": "7-00:00:00",
+  "accountRequired": false,
+  "moduleHints": [],
+  "notes": "Lemhi replaced Falcon in December 2025 for the University of Idaho, Boise State and Idaho State. Jobs get 3 GB of memory unless they ask for more. Pick the shortest partition that fits your job, because shorter ones start sooner.",
+  "partitions": [
+    {
+      "name": "tiny",
+      "kind": "cpu",
+      "coresPerNode": 40,
+      "memPerNodeGB": 192,
+      "gpusPerNode": 0,
+      "gpuTypes": [],
+      "maxNodesPerUser": null,
+      "maxTime": "06:00:00",
+      "preemptable": false,
+      "notes": "For jobs of up to 6 hours. These start soonest. Each node has 40 cores and 192 GB."
+    },
+    {
+      "name": "short",
+      "kind": "cpu",
+      "coresPerNode": 40,
+      "memPerNodeGB": 192,
+      "gpusPerNode": 0,
+      "gpuTypes": [],
+      "maxNodesPerUser": null,
+      "maxTime": "1-00:00:00",
+      "preemptable": false,
+      "notes": "For jobs of up to 24 hours. Each node has 40 cores and 192 GB."
+    },
+    {
+      "name": "reg",
+      "kind": "cpu",
+      "coresPerNode": 40,
+      "memPerNodeGB": 192,
+      "gpusPerNode": 0,
+      "gpuTypes": [],
+      "maxNodesPerUser": null,
+      "maxTime": "7-00:00:00",
+      "preemptable": false,
+      "notes": "The default partition, for jobs of up to 7 days. Each node has 40 cores and 192 GB."
+    },
+    {
+      "name": "long",
+      "kind": "cpu",
+      "coresPerNode": 40,
+      "memPerNodeGB": 192,
+      "gpusPerNode": 0,
+      "gpuTypes": [],
+      "maxNodesPerUser": null,
+      "maxTime": "28-00:00:00",
+      "preemptable": false,
+      "notes": "For jobs of up to 28 days. These have the lowest priority, and a user may queue 50 at most. Each node has 40 cores and 192 GB."
+    },
+    {
+      "name": "high-memory",
+      "kind": "cpu",
+      "coresPerNode": 192,
+      "memPerNodeGB": 3072,
+      "gpusPerNode": 0,
+      "gpuTypes": [],
+      "maxNodesPerUser": 1,
+      "maxTime": "14-00:00:00",
+      "preemptable": false,
+      "notes": "One node with 192 cores and 3 TB of memory. Use it only for jobs that need more than 256 GB."
+    },
+    {
+      "name": "gpu-volatile",
+      "kind": "gpu",
+      "coresPerNode": 128,
+      "memPerNodeGB": 1024,
+      "gpusPerNode": 8,
+      "gpuTypes": [],
+      "maxNodesPerUser": null,
+      "maxTime": "5-08:00:00",
+      "preemptable": true,
+      "mixedNodes": true,
+      "notes": "Five GPU nodes with RTX A6000, Quadro RTX 8000, L40 and RTX 4500 Ada cards. The groups that bought them can stop your job, and a user may queue 4 jobs at most. The docs suggest asking for 1 or 2 GPUs."
+    }
+  ]
+}

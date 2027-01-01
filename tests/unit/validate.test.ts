@@ -133,3 +133,69 @@ describe('arraySize', () => {
     expect(arraySize('a')).toBeNull();
   });
 });
+
+describe('new presets and formats', () => {
+  const nersc = getPreset('nersc');
+  const nids = (form: Partial<JobForm>) => validate({ ...defaultForm('nersc'), modules: 'python', ...form }, nersc).map((w) => w.id);
+
+  it('preempt needs at least two hours', () => {
+    expect(nids({ partition: 'cpu-preempt', hours: 1 })).toContain('time-under-min');
+    expect(nids({ partition: 'cpu-preempt', hours: 3 })).not.toContain('time-under-min');
+  });
+
+  it('debug stops at 30 minutes', () => {
+    expect(nids({ partition: 'gpu-debug', gpus: 1, hours: 1 })).toContain('time-over-limit');
+  });
+
+  it('notes two threads per core', () => {
+    expect(nids({ cpusPerTask: 3 })).toContain('threads-per-core');
+    expect(nids({ cpusPerTask: 4 })).not.toContain('threads-per-core');
+  });
+
+  it('shared GPU allows two GPUs', () => {
+    expect(nids({ partition: 'gpu-shared', gpus: 3 })).toContain('gpus-over-node');
+  });
+
+  it('Lemhi high memory for big jobs', () => {
+    const msg = validate({ ...defaultForm('lemhi'), modules: 'x', memGB: 500 }, getPreset('lemhi')).find((w) => w.id === 'mem-over-node')?.message;
+    expect(msg).toContain('high-memory');
+  });
+
+  const fids = (form: Partial<JobForm>) => validate({ ...defaultForm('generic'), modules: 'x', partition: 'q', ...form }, generic).map((w) => w.id);
+
+  it('srun under PBS or LSF', () => {
+    expect(fids({ format: 'pbs', command: 'srun ./a' })).toContain('srun-not-slurm');
+    expect(fids({ format: 'lsf', command: 'srun ./a' })).toContain('srun-not-slurm');
+  });
+
+  it('Slurm variables are swapped or flagged', () => {
+    expect(fids({ format: 'pbs', command: 'echo $SLURM_ARRAY_TASK_ID' })).toContain('vars-translated');
+    expect(fids({ format: 'lsf', command: 'echo $SLURM_NTASKS' })).toContain('slurm-vars-left');
+  });
+
+  it('PBS array limits and file patterns', () => {
+    expect(fids({ format: 'pbs', arrayEnabled: true, arraySpec: '1-10%2' })).toContain('pbs-array-simplified');
+    expect(fids({ format: 'pbs', output: 'log-%j.txt' })).toContain('pbs-output-pattern');
+  });
+
+  it('LSF array tasks writing to one file', () => {
+    expect(fids({ format: 'lsf', arrayEnabled: true, output: 'log-%j.txt' })).toContain('lsf-array-output');
+    expect(fids({ format: 'lsf', arrayEnabled: true })).not.toContain('lsf-array-output');
+  });
+});
+
+describe('other Slurm options', () => {
+  const base = () => ({ ...defaultForm('borah'), extraDirectives: '--dependency=afterok:1' });
+  it('writes nothing wrong for a plain option', () => {
+    expect(validate(base(), getPreset('borah')).map((w) => w.id)).not.toContain('extra-not-option');
+  });
+  it('flags a line without a dash and a repeated option', () => {
+    const ids = validate({ ...base(), extraDirectives: 'dependency=afterok:1\n--time=5' }, getPreset('borah')).map((w) => w.id);
+    expect(ids).toContain('extra-not-option');
+    expect(ids).toContain('extra-duplicate');
+  });
+  it('warns that PBS and LSF leave them out', () => {
+    expect(validate({ ...base(), format: 'pbs', cluster: 'generic' }, getPreset('generic')).map((w) => w.id)).toContain('extra-slurm-only');
+  });
+});
+

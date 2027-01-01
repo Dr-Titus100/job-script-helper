@@ -1,6 +1,6 @@
 # Slurm script helper
 
-A web page that writes a correct Slurm batch script from plain choices: how many CPUs or GPUs, how much memory, how long, which software and where the output goes. Every line of the script comes with a short explanation, and the page warns about common mistakes before you submit.
+A web page that writes a correct batch script from plain choices: how many CPUs or GPUs, how much memory, how long, which software and where the output goes. It writes Slurm scripts, and the same job as PBS Pro or LSF. Every line comes with a short explanation, and the page warns about common mistakes before you submit. It can also read a script you already have, explain each line and check it.
 
 It runs fully in the browser. Nothing you type is sent anywhere, and nothing is stored.
 
@@ -10,7 +10,9 @@ It runs fully in the browser. Nothing you type is sent anywhere, and nothing is 
 - A live script preview with colour. Hover over a line, or tap it, to see what it does.
 - An option to write the explanations into the script as comments.
 - Copy, download as `job.sh`, and a share link that keeps the settings in the URL.
-- Presets for any Slurm cluster and for Boise State's Borah.
+- Presets for any Slurm cluster, Boise State's Borah, Idaho C3+3's Lemhi (which replaced Falcon in December 2025) and NERSC Perlmutter. On Perlmutter the page writes QOS and constraint lines in place of a partition.
+- PBS Pro and IBM LSF output from the same form, with Slurm variables in the command swapped for the matching ones.
+- **Explain my script**: paste a Slurm script to get every line explained, the same checks as the form, and checks only a hand-written script needs. It catches #SBATCH lines after the first command, `# SBATCH` typos, `--mem=4` with no unit, `--time=2:00` meant as 2 hours, two memory options at once, options set twice, Windows line breaks and a missing shebang. One button loads the script into the form.
 - Checks for the mistakes that cost new users a day in the queue:
   1. a GPU asked for on a CPU partition
   2. more memory than a node has, or so close to it that the job never starts
@@ -53,7 +55,7 @@ The unit tests compare generated scripts with the reference scripts in `tests/fi
 
 Each cluster is one JSON file in `src/presets/`. See [CONTRIBUTING.md](CONTRIBUTING.md) for the format and the steps.
 
-## Presets still to verify
+## Still to verify
 
 The Borah preset comes from the Boise State Research Computing docs, checked on 2026-12-31:
 [scheduling](https://hpc.boisestate.edu/en/latest/scheduling/) and [hardware](https://hpc.boisestate.edu/en/latest/hpc_resources/).
@@ -62,6 +64,9 @@ The Borah preset comes from the Boise State Research Computing docs, checked on 
 - [ ] Confirm the GPU type names for `--gres`. The docs show `L40`. The names `V100`, `A30`, `P100` and `RTX8000` are a guess until checked with `sinfo -o "%G"`.
 - [ ] Fill in memory for the A30 and RTX8000 nodes, which the docs do not list.
 - [ ] Submit one small generated script on Borah to confirm it runs.
+- [ ] Lemhi: the docs give no GPU type names for `--gres`, so the preset asks for any GPU. Check `sinfo -o "%P %G"` and confirm whether an account is needed.
+- [ ] NERSC: submit one small script on Perlmutter. The page uses `--gres=gpu:N`, and NERSC's own examples often use `--gpus-per-node`, so confirm both work.
+- [ ] PBS Pro and LSF scripts follow the vendor docs but have not run on a real PBS or LSF cluster. Sites differ, above all in how LSF counts memory (per slot or per job).
 
 ## License
 

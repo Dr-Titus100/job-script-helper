@@ -6,7 +6,7 @@
     <title>Slurm script helper</title>
     <meta
       name="description"
-      content="Write a Slurm batch script from plain choices. Every line comes with an explanation, and common mistakes show up before you submit."
+      content="Write a Slurm, PBS or LSF batch script from plain choices, or paste one to get it explained. Every line comes with an explanation, and common mistakes show up before you submit."
     />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23143d59'/%3E%3Cpath d='M9 11l5 5-5 5M16 22h7' stroke='%23f4b860' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
   </head>
@@ -15,21 +15,38 @@
       <div class="wrap">
         <h1>Slurm script helper</h1>
         <p class="lede">
-          Pick what your job needs and get a batch script you can submit with <code>sbatch</code>. Tap any line of
-          the script to see what it does. Everything runs in your browser, so nothing you type leaves this page.
+          Pick what your job needs and get a batch script for Slurm, PBS Pro or LSF. Tap any line of the script to
+          see what it does, or paste a script you already have to get it explained and checked. Everything runs in
+          your browser, so nothing you type leaves this page.
         </p>
         <a class="jump" href="#preview-title">See the script</a>
       </div>
     </header>
 
-    <main class="wrap layout">
+    <nav class="wrap tabs" role="tablist" aria-label="What to do">
+      <button type="button" role="tab" id="tab-write" aria-controls="view-write" aria-selected="true">Write a script</button>
+      <button type="button" role="tab" id="tab-explain" aria-controls="view-explain" aria-selected="false" tabindex="-1">Explain my script</button>
+    </nav>
+
+    <main class="wrap layout" id="view-write" role="tabpanel" aria-labelledby="tab-write">
       <form id="job-form" class="form" novalidate>
         <fieldset>
           <legend>Cluster</legend>
-          <label class="field">
-            <span>Cluster preset</span>
-            <select name="cluster" id="cluster"></select>
-          </label>
+          <div class="grid-2">
+            <label class="field">
+              <span>Scheduler</span>
+              <select name="format" id="format">
+                <option value="slurm">Slurm</option>
+                <option value="pbs">PBS Pro</option>
+                <option value="lsf">IBM LSF</option>
+              </select>
+            </label>
+            <label class="field" id="cluster-field">
+              <span>Cluster preset</span>
+              <select name="cluster" id="cluster"></select>
+            </label>
+          </div>
+          <p id="format-info" class="hint"></p>
           <div id="preset-info" class="preset-info"></div>
         </fieldset>
 
@@ -46,7 +63,7 @@
             </label>
           </div>
           <label class="field">
-            <span>Partition</span>
+            <span id="partition-label">Partition</span>
             <select name="partition" id="partition-select"></select>
             <input name="partition" id="partition-text" type="text" autocomplete="off" spellcheck="false" placeholder="such as compute or gpu" />
           </label>
@@ -129,6 +146,14 @@
         </fieldset>
 
         <fieldset>
+          <legend>Other Slurm options</legend>
+          <label class="field">
+            <span>Options the form has no field for <small>(one per line, such as --dependency=afterok:12345)</small></span>
+            <textarea name="extraDirectives" rows="2" spellcheck="false" autocomplete="off"></textarea>
+          </label>
+        </fieldset>
+
+        <fieldset>
           <legend>Output and email</legend>
           <div class="grid-2">
             <label class="field">
@@ -202,10 +227,42 @@ python analyse.py "$FILE"</code></pre>
             <p class="explain-empty">Hover over a line, or tap it, to see what it does.</p>
           </div>
           <p class="submit-hint">
-            Save the script on the cluster, then run <code>sbatch job.sh</code>. Check it with <code>squeue --me</code>.
+            Save the script on the cluster, then run <code id="submit-cmd">sbatch job.sh</code>. Check it with
+            <code id="status-cmd">squeue --me</code>.
           </p>
           <p id="status" class="status" role="status"></p>
         </div>
+      </section>
+    </main>
+
+    <main class="wrap explain-view" id="view-explain" role="tabpanel" aria-labelledby="tab-explain" hidden>
+      <div class="explain-input">
+        <label class="field">
+          <span>Paste a Slurm script</span>
+          <textarea id="paste" rows="14" spellcheck="false" autocomplete="off" placeholder="#!/bin/bash
+#SBATCH --job-name=my-job
+#SBATCH --time=2:00
+..."></textarea>
+        </label>
+        <div class="grid-2">
+          <label class="field">
+            <span>Check against</span>
+            <select id="explain-cluster"></select>
+          </label>
+          <div class="field explain-buttons">
+            <span aria-hidden="true">&nbsp;</span>
+            <div class="actions">
+              <button type="button" class="btn" id="explain-example">Try an example</button>
+              <button type="button" class="btn" id="explain-edit" disabled>Edit it in the form</button>
+            </div>
+          </div>
+        </div>
+        <p class="hint">The script stays in your browser. Nothing is sent anywhere.</p>
+      </div>
+      <section class="explain-output" aria-labelledby="explain-title">
+        <h2 id="explain-title">What your script does</h2>
+        <div id="explain-warnings" class="warnings" aria-live="polite"></div>
+        <ol id="explain-lines" class="explained"></ol>
       </section>
     </main>
 

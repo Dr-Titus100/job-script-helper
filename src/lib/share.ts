@@ -53,6 +53,8 @@ export function decodeForm(hash: string): JobForm | null {
     const current = target[key];
     if (key === 'mailTypes') {
       if (Array.isArray(value)) form.mailTypes = MAIL_TYPES.filter((t) => value.includes(t));
+    } else if (key === 'format') {
+      if (value === 'slurm' || value === 'pbs' || value === 'lsf') form.format = value;
     } else if (key === 'memMode') {
       if (value === 'per-node' || value === 'per-cpu') form.memMode = value;
     } else if (key === 'cluster') {

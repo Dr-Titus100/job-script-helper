@@ -1,7 +1,9 @@
 import type { JobForm, Preset, Severity, Warning } from './types';
-import { getPartition } from './presets';
-import { commandLines, outputPath, splitModules } from './generate';
+import { getPartition, partitionLabel } from './presets';
+import { commandLines, extraOptions, outputPath, splitModules } from './generate';
+import { parseOptions } from './options';
 import { describeMinutes, parseSlurmTime, toMinutes } from './time';
+import { lsfPath, lsfVars, pbsArray, pbsVars } from './formats';
 
 const ARRAY_SPEC = /^\d+(-\d+(:\d+)?)?(,\d+(-\d+(:\d+)?)?)*(%\d+)?$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -46,6 +48,7 @@ export function validate(form: JobForm, preset: Preset): Warning[] {
 
   const partitionName = form.partition.trim();
   const partition = getPartition(preset, partitionName);
+  const pl = partition ? partitionLabel(partition) : partitionName;
   const known = preset.partitions.length > 0;
   const commands = commandLines(form.command).filter((l) => !l.trim().startsWith('#')).join('\n');
 
@@ -79,13 +82,16 @@ export function validate(form: JobForm, preset: Preset): Warning[] {
     add('tasks-vs-cpus', 'warning', `You asked for ${ntasks} tasks. Tasks are separate copies of a program, used by MPI and started with srun or mpirun. If your program uses threads, such as Python multiprocessing, OpenMP or R parallel, ask for 1 task with ${ntasks * Math.max(1, cpusPerTask)} CPUs per task instead.`, 'ntasks');
   }
 
-  const tasksPerNode = nodes >= 1 ? Math.ceil(ntasks / nodes) : ntasks;
+  if (partition?.threadsPerCore && partition.threadsPerCore > 1 && cpusPerTask > 1 && cpusPerTask % partition.threadsPerCore !== 0) {
+    add('threads-per-core', 'note', `On this machine Slurm counts each core as ${partition.threadsPerCore} CPUs. ${cpusPerTask} CPUs per task gives ${cpusPerTask / partition.threadsPerCore} cores, so use a multiple of ${partition.threadsPerCore}.`, 'cpusPerTask');
+  }
+    const tasksPerNode = nodes >= 1 ? Math.ceil(ntasks / nodes) : ntasks;
   const coresPerNodeNeeded = tasksPerNode * cpusPerTask;
   if (partition?.coresPerNode && coresPerNodeNeeded > partition.coresPerNode) {
-    add('cores-over-node', 'error', `This asks for ${coresPerNodeNeeded} cores on one node, but nodes in ${partition.name} have ${partition.coresPerNode} at most. Use fewer CPUs per task, or spread the tasks over more nodes.`, 'cpusPerTask');
+    add('cores-over-node', 'error', `This asks for ${coresPerNodeNeeded} cores on one node, but nodes in ${pl} have ${partition.coresPerNode} at most. Use fewer CPUs per task, or spread the tasks over more nodes.`, 'cpusPerTask');
   }
   if (partition && partition.maxNodesPerUser !== null && nodes > partition.maxNodesPerUser) {
-    add('nodes-over-limit', 'error', `${partition.name} lets one user hold ${partition.maxNodesPerUser} ${partition.maxNodesPerUser === 1 ? 'node' : 'nodes'} at most, and you asked for ${nodes}.`, 'nodes');
+    add('nodes-over-limit', 'error', `${pl} lets one user hold ${partition.maxNodesPerUser} ${partition.maxNodesPerUser === 1 ? 'node' : 'nodes'} at most, and you asked for ${nodes}.`, 'nodes');
   }
 
   // Memory
@@ -99,8 +105,8 @@ export function validate(form: JobForm, preset: Preset): Warning[] {
     const how = form.memMode === 'per-cpu' ? `${form.memGB} GB per CPU times ${coresPerNodeNeeded} CPUs makes ${round(perNode)} GB per node. ` : '';
     if (perNode > limit) {
       const bigger = preset.partitions.find((p) => p.kind === partition.kind && p.memPerNodeGB !== null && p.memPerNodeGB >= perNode);
-      const hint = bigger && bigger.name !== partition.name ? ` The ${bigger.name} partition has ${bigger.memPerNodeGB} GB nodes.` : '';
-      add('mem-over-node', 'error', `${how}Nodes in ${partition.name} have ${limit} GB, so this job can never start.${hint}`, 'memGB');
+      const hint = bigger && bigger.name !== partition.name ? ` The ${partitionLabel(bigger)} choice has ${bigger.memPerNodeGB} GB nodes.` : '';
+      add('mem-over-node', 'error', `${how}Nodes in ${pl} have ${limit} GB, so this job can never start.${hint}`, 'memGB');
     } else if (perNode > limit * 0.95) {
       add('mem-near-node', 'warning', `${how}That is close to the ${limit} GB a node has. Slurm keeps some memory for the system, so ask for a little less or the job may wait forever.`, 'memGB');
     }
@@ -111,25 +117,25 @@ export function validate(form: JobForm, preset: Preset): Warning[] {
   const gpuType = form.gpuType.trim();
   if (gpus < 0) add('gpus-negative', 'error', 'GPUs cannot be negative.', 'gpus');
   if (partition && gpus > 0 && partition.gpusPerNode === 0) {
-    const gpuParts = preset.partitions.filter((p) => p.kind === 'gpu').map((p) => p.name);
-    const hint = gpuParts.length ? ` GPU partitions include ${gpuParts.slice(0, 3).join(', ')}.` : '';
-    add('gpu-on-cpu-partition', 'error', `You asked for a GPU, but ${partition.name} has no GPUs.${hint}`, 'gpus');
+    const gpuParts = preset.partitions.filter((p) => p.kind === 'gpu').map((p) => partitionLabel(p));
+    const hint = gpuParts.length ? ` GPU choices include ${gpuParts.slice(0, 3).join(', ')}.` : '';
+    add('gpu-on-cpu-partition', 'error', `You asked for a GPU, but ${pl} has no GPUs.${hint}`, 'gpus');
   }
   if (partition && partition.kind === 'gpu' && gpus === 0) {
-    add('gpu-partition-no-gpu', 'warning', `${partition.name} is a GPU partition, but you asked for no GPU. Ask for at least one, or use a CPU partition so GPU users are not kept waiting.`, 'gpus');
+    add('gpu-partition-no-gpu', 'warning', `${pl} is a GPU partition, but you asked for no GPU. Ask for at least one, or use a CPU partition so GPU users are not kept waiting.`, 'gpus');
   }
   if (partition && partition.gpusPerNode > 0 && gpus > partition.gpusPerNode) {
-    add('gpus-over-node', 'error', `Nodes in ${partition.name} have ${partition.gpusPerNode} GPUs at most, and you asked for ${gpus} per node.`, 'gpus');
+    add('gpus-over-node', 'error', `Nodes in ${pl} have ${partition.gpusPerNode} GPUs at most, and you asked for ${gpus} per node.`, 'gpus');
   }
   if (partition && gpus > 0 && gpuType) {
     if (partition.gpuTypes.length && !partition.gpuTypes.includes(gpuType)) {
-      add('gpu-type-unknown', 'error', `${partition.name} has no ${gpuType} GPUs. It has ${partition.gpuTypes.join(', ')}.`, 'gpuType');
+      add('gpu-type-unknown', 'error', `${pl} has no ${gpuType} GPUs. It has ${partition.gpuTypes.join(', ')}.`, 'gpuType');
     } else if (!partition.gpuTypes.length) {
-      add('gpu-type-not-needed', 'note', `${partition.name} has one GPU type, so you can leave the type empty.`, 'gpuType');
+      add('gpu-type-not-needed', 'note', `${pl} has one GPU type, so you can leave the type empty.`, 'gpuType');
     }
   }
   if (partition && gpus > 0 && partition.gpuTypes.length > 1 && !gpuType) {
-    add('gpu-type-mixed', 'note', `${partition.name} mixes GPU types (${partition.gpuTypes.join(', ')}). Pick a type if your code needs a certain one.`, 'gpuType');
+    add('gpu-type-mixed', 'note', `${pl} mixes GPU types (${partition.gpuTypes.join(', ')}). Pick a type if your code needs a certain one.`, 'gpuType');
   }
 
   // Time
@@ -139,10 +145,14 @@ export function validate(form: JobForm, preset: Preset): Warning[] {
   }
   const maxMinutes = partition ? parseSlurmTime(partition.maxTime) : null;
   if (partition && maxMinutes !== null && minutes > maxMinutes) {
-    add('time-over-limit', 'error', `${partition.name} allows ${describeMinutes(maxMinutes)} at most, and you asked for ${describeMinutes(minutes)}. Slurm will not start this job.`, 'days');
+    add('time-over-limit', 'error', `${pl} allows ${describeMinutes(maxMinutes)} at most, and you asked for ${describeMinutes(minutes)}. Slurm will not start this job.`, 'days');
   }
-  if (partition?.preemptable) {
-    add('preemptable', 'note', `Jobs in ${partition.name} can be stopped and requeued when higher priority work arrives. Save progress as you go so a restart does not lose it.`, 'partition');
+  const minMinutes = partition?.minTime ? parseSlurmTime(partition.minTime) : null;
+  if (partition && minMinutes !== null && minutes > 0 && minutes < minMinutes) {
+    add('time-under-min', 'error', `${pl} needs a time limit of at least ${describeMinutes(minMinutes)}, and you asked for ${describeMinutes(minutes)}.`, 'hours');
+  }
+    if (partition?.preemptable) {
+    add('preemptable', 'note', `Jobs in ${pl} can be stopped and requeued when higher priority work arrives. Save progress as you go so a restart does not lose it.`, 'partition');
   }
 
   // Job array
@@ -152,14 +162,14 @@ export function validate(form: JobForm, preset: Preset): Warning[] {
       add('array-invalid', 'error', `"${form.arraySpec}" is not a valid array. Use forms like 1-10, 1,3,5 or 1-100%10.`, 'arraySpec');
     }
     const logFile = outputPath(form);
-    if (!/%a/.test(logFile) && !/%j/.test(logFile)) {
+    if (form.format === 'slurm' && !/%a/.test(logFile) && !/%j/.test(logFile)) {
       add('array-output-shared', 'warning', 'Every array task writes to the same output file, so they overwrite each other. Add %A_%a to the file name.', 'output');
     }
   }
 
   // Output files
   const logFile = outputPath(form);
-  if (!form.arrayEnabled && !/%[jJA]/.test(logFile)) {
+  if (form.format === 'slurm' && !form.arrayEnabled && !/%[jJA]/.test(logFile)) {
     add('output-overwrite', 'note', 'The output file name has no %j, so each run replaces the last log. Add %j to keep one log per job.', 'output');
   }
   const folders = new Set([folderOf(logFile), folderOf(form.error.trim())].filter((f): f is string => Boolean(f)));
@@ -196,6 +206,53 @@ export function validate(form: JobForm, preset: Preset): Warning[] {
 
   if (form.exclusive && coresPerNodeNeeded < (partition?.coresPerNode ?? Infinity) / 2) {
     add('exclusive-small', 'note', 'You reserve whole nodes but use less than half the cores. That makes the wait longer and blocks other users.', 'exclusive');
+  }
+
+  // Options typed in the "other options" field
+  const extra = extraOptions(form);
+  if (form.format !== 'slurm' && extra.length) {
+    add('extra-slurm-only', 'warning', `The other Slurm options are left out of the ${form.format === 'pbs' ? 'PBS' : 'LSF'} script, because they only work under Slurm. Add the matching lines by hand.`, 'extraDirectives');
+  }
+  if (form.format === 'slurm') {
+    const bad = extra.filter((l) => !l.startsWith('-'));
+    if (bad.length) {
+      add('extra-not-option', 'error', `"${bad[0]}" in the other options does not start with a dash, so sbatch cannot read it. Write it like --dependency=afterok:12345.`, 'extraDirectives');
+    }
+    const formWrites = new Set(['job-name', 'account', 'partition', 'nodes', 'ntasks', 'cpus-per-task', 'time', 'output']);
+    const twice = extra.flatMap((l) => parseOptions(l).map((o) => o.name)).filter((n) => formWrites.has(n));
+    if (twice.length) {
+      add('extra-duplicate', 'warning', `The form already writes --${twice[0]}. Slurm uses the last one, so the line in the other options wins. Set it in the form.`, 'extraDirectives');
+    }
+  }
+
+  // PBS and LSF output
+  if (form.format !== 'slurm') {
+    const name = form.format === 'pbs' ? 'PBS' : 'LSF';
+    if (/^\s*srun\b/m.test(commands)) {
+      add('srun-not-slurm', 'warning', `srun only works under Slurm. Under ${name}, start MPI programs with mpirun or mpiexec.`, 'command');
+    }
+    const { changed } = (form.format === 'pbs' ? pbsVars : lsfVars)(form.command);
+    if (changed.length) {
+      add('vars-translated', 'note', `The script swaps ${changed.map((v) => `$${v}`).join(', ')} for the ${name} version, so the command works as it is.`, 'command');
+    }
+    const left = [...new Set(form.command.match(/SLURM_[A-Z_]+/g) ?? [])].filter((v) => !changed.includes(v));
+    if (left.length) {
+      add('slurm-vars-left', 'warning', `${left.map((v) => `$${v}`).join(', ')} has no ${name} match, so it will be empty when the job runs.`, 'command');
+    }
+  }
+  if (form.format === 'pbs') {
+    if (form.arrayEnabled && /[,%]/.test(form.arraySpec)) {
+      add('pbs-array-simplified', 'warning', `PBS Pro reads one range, so the script uses ${pbsArray(form.arraySpec)}. Lists and the % limit are left out.`, 'arraySpec');
+    }
+    if (/%/.test(form.output) || /%/.test(form.error)) {
+      add('pbs-output-pattern', 'note', 'PBS does not fill in %j style patterns, so the script leaves that file name out and PBS names the log after the job.', 'output');
+    }
+  }
+  if (form.format === 'lsf' && form.arrayEnabled) {
+    const out = lsfPath(form.output.trim() || 'lsf-%J_%I.out', form.jobName);
+    if (!out.includes('%I')) {
+      add('lsf-array-output', 'warning', 'Every array task writes to the same output file, so they overwrite each other. Add %I to the file name.', 'output');
+    }
   }
 
   const order: Record<Severity, number> = { error: 0, warning: 1, note: 2 };
