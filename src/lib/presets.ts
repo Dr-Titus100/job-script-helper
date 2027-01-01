@@ -1,12 +1,14 @@
 import type { JobForm, Partition, Preset } from './types';
 import generic from '../presets/generic.json';
 import borah from '../presets/borah.json';
+import lemhi from '../presets/lemhi.json';
+import nersc from '../presets/nersc.json';
 
 /**
  * Every cluster preset the page offers. To add a cluster, put a JSON file
  * in src/presets/ and add it to this list. CONTRIBUTING.md has the steps.
  */
-export const PRESETS: Preset[] = [generic as Preset, borah as Preset];
+export const PRESETS: Preset[] = [generic as Preset, borah as Preset, lemhi as Preset, nersc as Preset];
 
 export function getPreset(id: string): Preset {
   return PRESETS.find((p) => p.id === id) ?? PRESETS[0];
@@ -16,10 +18,16 @@ export function getPartition(preset: Preset, name: string): Partition | undefine
   return preset.partitions.find((p) => p.name === name);
 }
 
+/** Name to show for a partition in messages. */
+export function partitionLabel(p: Partition): string {
+  return p.label ?? p.name;
+}
+
 /** The form a new visitor starts with. */
 export function defaultForm(presetId = 'borah'): JobForm {
   const preset = getPreset(presetId);
   return {
+    format: 'slurm',
     cluster: preset.id,
     jobName: 'my-job',
     account: '',

@@ -1,5 +1,7 @@
 import type { JobForm, ScriptLine } from './types';
 import { explain } from './explain';
+import { getPartition, getPreset } from './presets';
+import { lsfLines, pbsLines } from './formats';
 import { formatSlurmTime, toMinutes } from './time';
 
 /** Memory as Slurm writes it: whole gigabytes as G, anything else in M. */
@@ -37,6 +39,8 @@ export function outputPath(form: JobForm): string {
  * where bad values get reported.
  */
 export function generateLines(form: JobForm): ScriptLine[] {
+  if (form.format === 'pbs') return form.commentLines ? withComments(pbsLines(form)) : pbsLines(form);
+  if (form.format === 'lsf') return form.commentLines ? withComments(lsfLines(form)) : lsfLines(form);
   const lines: ScriptLine[] = [];
   const directive = (key: string, flag: string, value?: string | number) => {
     const text = value === undefined ? `#SBATCH --${flag}` : `#SBATCH --${flag}=${value}`;
@@ -50,7 +54,11 @@ export function generateLines(form: JobForm): ScriptLine[] {
 
   if (form.jobName.trim()) directive('job-name', 'job-name', form.jobName.trim());
   if (form.account.trim()) directive('account', 'account', form.account.trim());
-  if (form.partition.trim()) directive('partition', 'partition', form.partition.trim());
+  const known = getPartition(getPreset(form.cluster), form.partition.trim());
+  const slurmPartition = known ? (known.partition === undefined ? known.name : known.partition) : form.partition.trim();
+  if (slurmPartition) directive('partition', 'partition', slurmPartition);
+  if (known?.qos) directive('qos', 'qos', known.qos);
+  if (known?.constraint) directive('constraint', 'constraint', known.constraint);
   directive('nodes', 'nodes', form.nodes);
   directive('ntasks', 'ntasks', form.ntasks);
   directive('cpus-per-task', 'cpus-per-task', form.cpusPerTask);

@@ -93,3 +93,67 @@ test('page fits a phone screen', async ({ page }) => {
   const viewport = page.viewportSize()!.width;
   expect(width).toBeLessThanOrEqual(viewport);
 });
+
+test('NERSC writes QOS and constraint lines and no partition', async ({ page }) => {
+  await page.selectOption('#cluster', 'nersc');
+  await page.selectOption('#partition-select', 'gpu-debug');
+  await page.fill('[name=gpus]', '1');
+  const script = page.locator('#script');
+  await expect(script).toContainText('#SBATCH --qos=debug');
+  await expect(script).toContainText('#SBATCH --constraint=gpu');
+  await expect(script).not.toContainText('--partition');
+  await page.fill('[name=hours]', '2');
+  await expect(page.locator('#warnings [data-id="time-over-limit"]')).toBeVisible();
+});
+
+test('Lemhi preset offers its partitions', async ({ page }) => {
+  await page.selectOption('#cluster', 'lemhi');
+  await expect(page.locator('#script')).toContainText('--partition=reg');
+  await page.selectOption('#partition-select', 'high-memory');
+  await expect(page.locator('#partition-info')).toContainText('3 TB');
+});
+
+test('PBS and LSF output', async ({ page }) => {
+  await page.selectOption('#format', 'pbs');
+  await expect(page.locator('#cluster-field')).toBeHidden();
+  await page.fill('#partition-text', 'workq');
+  const script = page.locator('#script');
+  await expect(script).toContainText('#PBS -q workq');
+  await expect(script).toContainText('#PBS -l walltime=01:00:00');
+  await expect(script).toContainText('cd "$PBS_O_WORKDIR"');
+  await expect(page.locator('#submit-cmd')).toHaveText('qsub job.sh');
+
+  await page.selectOption('#format', 'lsf');
+  await expect(script).toContainText('#BSUB -q workq');
+  await expect(script).toContainText('#BSUB -W 1:00');
+  await expect(page.locator('#submit-cmd')).toHaveText('bsub < job.sh');
+  await page.locator('#script .line', { hasText: '#BSUB -n' }).click();
+  await expect(page.locator('#explain')).toContainText('slots');
+
+  await page.selectOption('#format', 'slurm');
+  await expect(page.locator('#cluster-field')).toBeVisible();
+  await expect(script).toContainText('#SBATCH');
+});
+
+test('Explain my script finds mistakes and loads into the form', async ({ page }) => {
+  await page.click('#tab-explain');
+  await expect(page.locator('#view-write')).toBeHidden();
+  await page.fill('#paste', '#!/bin/bash\n#SBATCH -J old-run\n#SBATCH --mem=4\n#SBATCH --time=2:00\npython run.py\n#SBATCH --mail-type=END\n');
+  const warnings = page.locator('#explain-warnings');
+  await expect(warnings.locator('[data-id="late-sbatch-6"]')).toBeVisible();
+  await expect(warnings.locator('[data-id="mem-no-unit-mem"]')).toBeVisible();
+  await expect(warnings.locator('[data-id="time-mm-ss"]')).toBeVisible();
+  await expect(page.locator('#explain-lines')).toContainText('Asks for 4 MB of memory');
+
+  await page.click('#explain-edit');
+  await expect(page.locator('#view-write')).toBeVisible();
+  await expect(page.locator('[name=jobName]')).toHaveValue('old-run');
+  await expect(page.locator('#script')).toContainText('--time=00:02:00');
+});
+
+test('the example script explains itself', async ({ page }) => {
+  await page.click('#tab-explain');
+  await page.click('#explain-example');
+  await expect(page.locator('#explain-warnings .w-error')).toHaveCount(1);
+  await expect(page.locator('#explain-lines li')).toHaveCount(10);
+});

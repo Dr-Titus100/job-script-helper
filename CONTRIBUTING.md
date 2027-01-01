@@ -4,7 +4,7 @@ A preset tells the page which partitions a cluster has and what their limits are
 
 ## Steps
 
-1. Copy `src/presets/borah.json` to `src/presets/<your-cluster>.json`.
+1. Copy `src/presets/borah.json` (or `nersc.json` for a cluster that uses QOS) to `src/presets/<your-cluster>.json`.
 2. Fill in the fields below from your cluster's public docs, then check them with `sinfo -o "%P %c %m %G %l"`.
 3. Add the file to the `PRESETS` list in `src/lib/presets.ts`.
 4. Run `npm test` and `npm run build`, then open a pull request.
@@ -29,9 +29,15 @@ Each partition has:
 
 | Field | Meaning |
 |---|---|
-| `name` | Partition name exactly as Slurm knows it |
+| `name` | Partition name exactly as Slurm knows it. On clusters that use a QOS in place of partitions, a short id such as `cpu-regular` |
+| `label` | Optional text for the menu, such as `CPU nodes, regular` |
+| `partition` | Optional Slurm partition to request when it differs from `name`. Set `null` to write no partition line |
+| `qos` | Optional QOS to write as `--qos` |
+| `constraint` | Optional node feature to write as `--constraint` |
+| `minTime` | Optional shortest time limit the queue accepts, as `D-HH:MM:SS` |
+| `threadsPerCore` | Optional. Set to 2 when Slurm counts each hardware thread as a CPU |
 | `kind` | `cpu` or `gpu` |
-| `coresPerNode` | Cores on the largest node, or `null` if unknown |
+| `coresPerNode` | CPUs Slurm can give on the largest node (threads, when `threadsPerCore` is 2), or `null` if unknown |
 | `memPerNodeGB` | Memory in GB on the largest node, or `null` if unknown |
 | `gpusPerNode` | GPUs on the node with the most, `0` for CPU partitions |
 | `gpuTypes` | GPU type names for `--gres=gpu:TYPE:N` when the partition mixes types, otherwise `[]` |

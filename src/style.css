@@ -551,3 +551,134 @@ summary:focus-visible {
   font-size: 0.88rem;
   color: var(--muted);
 }
+
+/* ---------- Tabs ---------- */
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  padding-top: 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.tabs button {
+  font: inherit;
+  font-weight: 600;
+  padding: 10px 16px;
+  min-height: 44px;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 8px 8px 0 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  margin-bottom: -1px;
+}
+
+.tabs button[aria-selected='true'] {
+  background: var(--card);
+  color: var(--ink);
+  border-color: var(--line);
+  border-bottom: 1px solid var(--card);
+}
+
+.tabs button:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+}
+
+select:disabled {
+  opacity: 0.6;
+}
+
+/* ---------- Explain my script ---------- */
+
+.explain-view {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: 28px;
+  padding-top: 24px;
+  padding-bottom: 32px;
+  align-items: start;
+}
+
+.explain-view[hidden] {
+  display: none;
+}
+
+@media (max-width: 920px) {
+  .explain-view {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.explain-input {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+}
+
+.explain-input textarea {
+  min-height: 300px;
+}
+
+.explain-buttons .actions {
+  justify-content: flex-start;
+}
+
+.explain-output h2 {
+  margin: 0 0 10px;
+  font-size: 1.25rem;
+}
+
+.explained {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--card);
+}
+
+.explained-line {
+  border-bottom: 1px solid var(--line);
+}
+
+.explained-line:last-child {
+  border-bottom: none;
+}
+
+.explained-code {
+  display: flex;
+  background: var(--code-bg);
+  color: var(--code-ink);
+  font-size: 0.84rem;
+  line-height: 1.6;
+  padding: 2px 14px 2px 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.explained-code .ln {
+  flex: 0 0 3em;
+  text-align: right;
+  padding-right: 14px;
+  color: var(--code-muted);
+  user-select: none;
+}
+
+.explained-text {
+  margin: 0;
+  padding: 6px 14px 8px calc(3em + 14px);
+  font-size: 0.9rem;
+}
+
+.explained-line.kind-blank .explained-code {
+  min-height: 0.8em;
+}
+
+.layout[hidden] {
+  display: none;
+}

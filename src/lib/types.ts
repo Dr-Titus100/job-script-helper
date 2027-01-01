@@ -1,8 +1,21 @@
 /** One partition (queue) of a cluster, as a preset file describes it. */
 export interface Partition {
+  /** Id used in the form and in share links. Also the Slurm partition name unless `partition` says otherwise. */
   name: string;
+  /** Text shown in the menu, when it should differ from the name. */
+  label?: string;
+  /** Slurm partition to request. Leave out to use `name`, or set null to write no --partition line. */
+  partition?: string | null;
+  /** QOS to request with --qos, on clusters that pick queues by QOS. */
+  qos?: string;
+  /** Node feature to request with --constraint, such as cpu or gpu. */
+  constraint?: string;
+  /** Shortest time limit the queue accepts, as D-HH:MM:SS. */
+  minTime?: string;
+  /** Hardware threads per core when Slurm counts each thread as a CPU. Leave out when it is 1. */
+  threadsPerCore?: number;
   kind: 'cpu' | 'gpu';
-  /** CPU cores on the largest node in the partition. null when unknown. */
+  /** CPUs Slurm can hand out on the largest node, counting threads when threadsPerCore is above 1. null when unknown. */
   coresPerNode: number | null;
   /** Memory in GB on the largest node in the partition. null when unknown. */
   memPerNodeGB: number | null;
@@ -43,10 +56,13 @@ export interface Preset {
 }
 
 export type MemMode = 'per-node' | 'per-cpu';
+/** Scheduler the script is written for. */
+export type Format = 'slurm' | 'pbs' | 'lsf';
 export type MailType = 'BEGIN' | 'END' | 'FAIL';
 
 /** Everything the form collects. */
 export interface JobForm {
+  format: Format;
   cluster: string;
   jobName: string;
   account: string;

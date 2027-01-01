@@ -34,6 +34,12 @@ const TRIGGERS: Partial<JobForm>[] = [
   { partition: 'bigmem', nodes: 2, ntasks: 2, command: 'srun ./a' },
 ];
 
+const EXTRA: Partial<JobForm>[] = [
+  { partition: 'cpu-preempt', hours: 1, cpusPerTask: 3 },
+  { format: 'pbs', command: 'srun echo $SLURM_ARRAY_TASK_ID $SLURM_NTASKS', arrayEnabled: true, arraySpec: '1-4%2', output: 'a-%j' },
+  { format: 'lsf', arrayEnabled: true, output: 'a-%j' },
+];
+
 describe('house style', () => {
   it('explanations have no em dashes or semicolons', () => {
     for (const form of Object.values(CASES)) {
@@ -45,8 +51,8 @@ describe('house style', () => {
 
   it('warnings have no em dashes or semicolons', () => {
     const seen = new Set<string>();
-    for (const preset of [getPreset('borah'), getPreset('generic')]) {
-      for (const t of TRIGGERS) {
+    for (const preset of [getPreset('borah'), getPreset('generic'), getPreset('nersc'), getPreset('lemhi')]) {
+      for (const t of [...TRIGGERS, ...EXTRA]) {
         for (const w of validate({ ...defaultForm(preset.id), ...t }, preset)) {
           seen.add(w.id.startsWith('folder-') ? 'folder' : w.id);
           expect(w.message, w.id).not.toMatch(BANNED);

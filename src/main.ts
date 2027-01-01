@@ -4,11 +4,13 @@ import { generateLines, generateScript } from './lib/generate';
 import { validate } from './lib/validate';
 import { decodeForm, encodeForm } from './lib/share';
 import { describeMinutes, parseSlurmTime } from './lib/time';
-import type { JobForm, MailType, ScriptLine, Warning } from './lib/types';
+import { explainScript, type ExplainedScript } from './lib/parse';
+import type { Format, JobForm, MailType, ScriptLine, Warning } from './lib/types';
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
 const formEl = $<HTMLFormElement>('#job-form');
 const clusterSelect = $<HTMLSelectElement>('#cluster');
+const formatSelect = $<HTMLSelectElement>('#format');
 const partitionSelect = $<HTMLSelectElement>('#partition-select');
 const partitionText = $<HTMLInputElement>('#partition-text');
 const gpuTypeField = $<HTMLElement>('#gpu-type-field');
@@ -29,9 +31,8 @@ const field = <T extends HTMLInputElement | HTMLSelectElement | HTMLTextAreaElem
 // ---------- Filling the form from state ----------
 
 function fillClusterOptions(): void {
-  clusterSelect.replaceChildren(
-    ...PRESETS.map((p) => new Option(p.name, p.id)),
-  );
+  clusterSelect.replaceChildren(...PRESETS.map((p) => new Option(p.name, p.id)));
+  $<HTMLSelectElement>('#explain-cluster').replaceChildren(...PRESETS.map((p) => new Option(p.name, p.id)));
 }
 
 function fillPartitionControl(): void {
@@ -43,7 +44,9 @@ function fillPartitionControl(): void {
   partitionText.disabled = hasList;
   if (hasList) {
     const options = preset.partitions.map((p) => {
-      const label = `${p.name}  (${p.kind === 'gpu' ? 'GPU' : 'CPU'}${p.preemptable ? ', can be stopped' : ''})`;
+      const label = p.label
+        ? `${p.label}${p.preemptable ? ' (can be stopped)' : ''}`
+        : `${p.name}  (${p.kind === 'gpu' ? 'GPU' : 'CPU'}${p.preemptable ? ', can be stopped' : ''})`;
       return new Option(label, p.name);
     });
     if (form.partition && !getPartition(preset, form.partition)) options.push(new Option(`${form.partition} (not in preset)`, form.partition));
@@ -76,7 +79,9 @@ function fillGpuTypeControl(): void {
 }
 
 function fillForm(): void {
+  formatSelect.value = form.format;
   clusterSelect.value = form.cluster;
+  clusterSelect.disabled = form.format !== 'slurm';
   fillPartitionControl();
   fillGpuTypeControl();
   const setValue = (name: keyof JobForm) => {
@@ -94,6 +99,7 @@ function fillForm(): void {
   });
   updateOutputPlaceholder();
   renderPresetInfo();
+  renderFormatInfo();
 }
 
 // ---------- Reading the form into state ----------
@@ -108,10 +114,13 @@ function num(name: string): number {
 function readForm(): JobForm {
   const text = (name: string) => field<HTMLInputElement>(name)?.value ?? '';
   const checked = (name: string) => (document.querySelector(`[name="${name}"]`) as HTMLInputElement).checked;
-  const preset = getPreset(clusterSelect.value);
+  const format = (['slurm', 'pbs', 'lsf'].includes(formatSelect.value) ? formatSelect.value : 'slurm') as Format;
+  // Presets describe Slurm clusters, so other schedulers use the plain one.
+  const preset = getPreset(format === 'slurm' ? clusterSelect.value : 'generic');
   const partition = preset.partitions.length ? partitionSelect.value : partitionText.value;
   const gpuType = !gpuTypeSelect.disabled ? gpuTypeSelect.value : !gpuTypeText.disabled ? gpuTypeText.value : '';
   return {
+    format,
     cluster: preset.id,
     jobName: text('jobName'),
     account: text('account'),
@@ -182,11 +191,15 @@ function renderPartitionInfo(): void {
   const p = getPartition(preset, form.partition);
   const info = $<HTMLParagraphElement>('#partition-info');
   if (!p) {
-    info.textContent = preset.partitions.length ? '' : 'Run sinfo on the cluster to see its partitions.';
+    const how = { slurm: 'Run sinfo on the cluster to see its partitions.', pbs: 'Run qstat -Q on the cluster to see its queues.', lsf: 'Run bqueues on the cluster to see its queues.' };
+    info.textContent = preset.partitions.length ? '' : how[form.format];
     return;
   }
   const facts: string[] = [];
-  if (p.coresPerNode) facts.push(`${p.mixedNodes ? 'up to ' : ''}${p.coresPerNode} cores`);
+  if (p.coresPerNode) {
+    const tpc = p.threadsPerCore ?? 1;
+    facts.push(`${p.mixedNodes ? 'up to ' : ''}${tpc > 1 ? `${p.coresPerNode} CPUs (${p.coresPerNode / tpc} cores)` : `${p.coresPerNode} cores`}`);
+  }
   if (p.memPerNodeGB) facts.push(`${p.mixedNodes ? 'up to ' : ''}${p.memPerNodeGB} GB`);
   if (p.gpusPerNode) facts.push(`${p.mixedNodes ? 'up to ' : ''}${p.gpusPerNode} GPUs per node`);
   const max = parseSlurmTime(p.maxTime);
@@ -195,8 +208,28 @@ function renderPartitionInfo(): void {
   info.textContent = `${p.notes ?? ''} ${facts.length ? `Limits: ${facts.join(', ')}.` : ''}`.trim();
 }
 
+const SCHEDULER = {
+  slurm: { submit: 'sbatch job.sh', status: 'squeue --me', queue: 'Partition', out: ['slurm-%j.out', 'slurm-%A_%a.out'] },
+  pbs: { submit: 'qsub job.sh', status: 'qstat -u $USER', queue: 'Queue', out: ['named after the job', 'named after the job'] },
+  lsf: { submit: 'bsub < job.sh', status: 'bjobs', queue: 'Queue', out: ['lsf-%J.out', 'lsf-%J_%I.out'] },
+} as const;
+
+function renderFormatInfo(): void {
+  const info = SCHEDULER[form.format];
+  $<HTMLElement>('#partition-label').textContent = info.queue;
+  $<HTMLElement>('#cluster-field').hidden = form.format !== 'slurm';
+  $<HTMLElement>('#preset-info').hidden = form.format !== 'slurm';
+  $<HTMLElement>('#submit-cmd').textContent = info.submit;
+  $<HTMLElement>('#status-cmd').textContent = info.status;
+  $<HTMLElement>('#format-info').textContent =
+    form.format === 'slurm'
+      ? ''
+      : `The form stays the same and the script uses ${form.format === 'pbs' ? 'PBS Pro' : 'LSF'} lines. Cluster presets are for Slurm, so type your queue name and check its limits in your local docs.${form.format === 'lsf' ? ' Submit with bsub < job.sh, and keep the < sign.' : ''}`;
+  $<HTMLElement>('#preview-title').textContent = `Your ${form.format === 'slurm' ? 'Slurm' : form.format === 'pbs' ? 'PBS' : 'LSF'} script`;
+}
+
 function updateOutputPlaceholder(): void {
-  $<HTMLInputElement>('#output-input').placeholder = form.arrayEnabled ? 'slurm-%A_%a.out' : 'slurm-%j.out';
+  $<HTMLInputElement>('#output-input').placeholder = SCHEDULER[form.format].out[form.arrayEnabled ? 1 : 0];
   $<HTMLElement>('#array-details').hidden = !form.arrayEnabled;
 }
 
@@ -253,9 +286,13 @@ function showExplain(i: number | null): void {
 }
 
 function renderWarnings(list: Warning[]): void {
-  warningsEl.replaceChildren();
+  renderWarningList(warningsEl, list, true);
+}
+
+function renderWarningList(target: HTMLElement, list: Warning[], linkFields: boolean): void {
+  target.replaceChildren();
   if (!list.length) {
-    warningsEl.append(el('p', { class: 'ok' }, 'No problems found. Check the limits with sinfo if your cluster is not in the presets.'));
+    target.append(el('p', { class: 'ok' }, 'No problems found. Check the limits on your cluster if it is not in the presets.'));
     return;
   }
   const labels = { error: 'Will fail', warning: 'Check this', note: 'Good to know' } as const;
@@ -263,7 +300,7 @@ function renderWarnings(list: Warning[]): void {
   for (const w of list) {
     const li = el('li', { class: `w-${w.severity}`, 'data-id': w.id });
     li.append(el('span', { class: 'badge' }, labels[w.severity]), ' ', el('span', {}, w.message));
-    if (w.field) {
+    if (linkFields && w.field) {
       li.classList.add('clickable');
       li.addEventListener('click', () => {
         const target = formEl.querySelector<HTMLElement>(`[name="${w.field}"]:not([disabled]):not([hidden])`);
@@ -273,12 +310,16 @@ function renderWarnings(list: Warning[]): void {
     }
     ul.append(li);
   }
-  warningsEl.append(ul);
+  target.append(ul);
 }
 
 function update(): void {
   const previous = form;
   form = readForm();
+  if (previous.format !== form.format) {
+    clusterSelect.disabled = form.format !== 'slurm';
+    renderFormatInfo();
+  }
   if (previous.cluster !== form.cluster) {
     // A new cluster means new partitions, so start from its defaults for those.
     form.partition = getPreset(form.cluster).defaultPartition;
@@ -401,8 +442,105 @@ window.addEventListener('hashchange', () => {
   }
 });
 
+// ---------- Explain my script ----------
+
+const pasteEl = $<HTMLTextAreaElement>('#paste');
+const explainCluster = $<HTMLSelectElement>('#explain-cluster');
+const editButton = $<HTMLButtonElement>('#explain-edit');
+let explained: ExplainedScript | null = null;
+
+const EXAMPLE = `#!/bin/bash
+#SBATCH --job-name=analysis
+#SBATCH --partition=bsudfq
+#SBATCH --ntasks=8
+#SBATCH --mem=4
+#SBATCH --time=2:00
+#SBATCH --output=logs/%x-%j.out
+
+python analyse.py
+#SBATCH --mail-type=END
+`;
+
+function renderExplained(): void {
+  const text = pasteEl.value;
+  const list = $<HTMLOListElement>('#explain-lines');
+  const warn = $<HTMLDivElement>('#explain-warnings');
+  if (!text.trim()) {
+    explained = null;
+    editButton.disabled = true;
+    warn.replaceChildren(el('p', { class: 'explain-empty' }, 'Paste a script on the left, or try the example, to see each line explained.'));
+    list.replaceChildren();
+    return;
+  }
+  explained = explainScript(text, explainCluster.value);
+  editButton.disabled = explained.scheduler !== 'slurm';
+  renderWarningList(warn, explained.warnings, false);
+  list.replaceChildren(
+    ...explained.lines.map((line, i) => {
+      const li = el('li', { class: `explained-line kind-${line.kind}` });
+      const code = el('code', { class: 'explained-code' });
+      code.append(el('span', { class: 'ln', 'aria-hidden': 'true' }, String(i + 1)), ...highlight(line));
+      if (!line.text) code.append('\u00a0');
+      li.append(code);
+      if (line.explain) li.append(el('p', { class: 'explained-text' }, line.explain));
+      return li;
+    }),
+  );
+}
+
+let explainTimer = 0;
+pasteEl.addEventListener('input', () => {
+  window.clearTimeout(explainTimer);
+  explainTimer = window.setTimeout(renderExplained, 150);
+});
+explainCluster.addEventListener('change', () => {
+  explainCluster.dataset.touched = 'yes';
+  renderExplained();
+});
+$<HTMLButtonElement>('#explain-example').addEventListener('click', () => {
+  pasteEl.value = EXAMPLE;
+  renderExplained();
+});
+editButton.addEventListener('click', () => {
+  if (!explained) return;
+  form = { ...explained.form, commentLines: form.commentLines };
+  pinned = null;
+  fillForm();
+  update();
+  selectTab('write');
+  flash('The script is in the form now. Changes show up in the preview.');
+});
+
+// ---------- Tabs ----------
+
+const tabs = { write: $<HTMLButtonElement>('#tab-write'), explain: $<HTMLButtonElement>('#tab-explain') };
+function selectTab(which: 'write' | 'explain'): void {
+  for (const [name, tab] of Object.entries(tabs)) {
+    const on = name === which;
+    tab.setAttribute('aria-selected', String(on));
+    tab.tabIndex = on ? 0 : -1;
+    $<HTMLElement>(`#view-${name}`).hidden = !on;
+  }
+  if (which === 'explain') {
+    // Check pasted scripts against the cluster picked in the form, until the visitor picks another.
+    if (!explainCluster.dataset.touched && form.format === 'slurm') explainCluster.value = form.cluster;
+    renderExplained();
+  }
+}
+tabs.write.addEventListener('click', () => selectTab('write'));
+tabs.explain.addEventListener('click', () => selectTab('explain'));
+for (const tab of Object.values(tabs)) {
+  tab.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    const next = tab === tabs.write ? tabs.explain : tabs.write;
+    next.focus();
+    next.click();
+  });
+}
+
 // ---------- Start ----------
 
 fillClusterOptions();
 fillForm();
 update();
+if (location.hash === '#explain') selectTab('explain');
