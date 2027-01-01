@@ -6,7 +6,7 @@
     "https://docs.nersc.gov/jobs/policy/",
     "https://docs.nersc.gov/systems/perlmutter/architecture/"
   ],
-  "reportUrl": "https://github.com/Dr-Titus100/slurm-script-helper/issues/new?title=NERSC%20preset%20is%20out%20of%20date",
+  "reportUrl": "https://github.com/Dr-Titus100/job-script-helper/issues/new?title=NERSC%20preset%20is%20out%20of%20date",
   "defaultPartition": "cpu-regular",
   "defaultTime": "0-00:30:00",
   "accountRequired": false,

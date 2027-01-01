@@ -5,7 +5,7 @@
   "sources": [
     "https://docs.alcf.anl.gov/aurora/running-jobs-aurora/"
   ],
-  "reportUrl": "https://github.com/Dr-Titus100/slurm-script-helper/issues/new?title=Aurora%20preset%20is%20out%20of%20date",
+  "reportUrl": "https://github.com/Dr-Titus100/job-script-helper/issues/new?title=Aurora%20preset%20is%20out%20of%20date",
   "defaultPartition": "debug",
   "accountRequired": true,
   "scheduler": "pbs",

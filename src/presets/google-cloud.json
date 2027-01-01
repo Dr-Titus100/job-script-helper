@@ -8,7 +8,7 @@
     "https://github.com/GoogleCloudPlatform/cluster-toolkit/blob/main/community/modules/compute/schedmd-slurm-gcp-v6-partition/README.md",
     "https://github.com/GoogleCloudPlatform/cluster-toolkit/blob/main/examples/hpc-slurm.yaml"
   ],
-  "reportUrl": "https://github.com/Dr-Titus100/slurm-script-helper/issues/new?title=Google%20Cloud%20preset%20is%20out%20of%20date",
+  "reportUrl": "https://github.com/Dr-Titus100/job-script-helper/issues/new?title=Google%20Cloud%20preset%20is%20out%20of%20date",
   "defaultPartition": "",
   "accountRequired": false,
   "moduleHints": [],

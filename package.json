@@ -1,6 +1,6 @@
 {
-  "name": "slurm-script-helper",
-  "version": "0.1.0",
+  "name": "job-script-helper",
+  "version": "0.4.0",
   "private": true,
   "description": "Write a correct Slurm batch script from plain choices, with an explanation for every line and warnings for common mistakes.",
   "type": "module",

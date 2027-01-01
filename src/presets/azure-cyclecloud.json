@@ -7,7 +7,7 @@
     "https://github.com/Azure/cyclecloud-slurm/blob/master/README.md",
     "https://github.com/Azure/cyclecloud-slurm/blob/master/templates/slurm.txt"
   ],
-  "reportUrl": "https://github.com/Dr-Titus100/slurm-script-helper/issues/new?title=Azure%20CycleCloud%20preset%20is%20out%20of%20date",
+  "reportUrl": "https://github.com/Dr-Titus100/job-script-helper/issues/new?title=Azure%20CycleCloud%20preset%20is%20out%20of%20date",
   "defaultPartition": "",
   "accountRequired": false,
   "moduleHints": [],

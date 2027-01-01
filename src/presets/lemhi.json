@@ -6,7 +6,7 @@
     "https://docs.c3plus3.org/docs/help/Tutorials/Partitions.html",
     "https://c3plus3.org/lemhi"
   ],
-  "reportUrl": "https://github.com/Dr-Titus100/slurm-script-helper/issues/new?title=Lemhi%20preset%20is%20out%20of%20date",
+  "reportUrl": "https://github.com/Dr-Titus100/job-script-helper/issues/new?title=Lemhi%20preset%20is%20out%20of%20date",
   "defaultPartition": "reg",
   "defaultTime": "7-00:00:00",
   "accountRequired": false,
