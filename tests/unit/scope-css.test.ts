@@ -12,8 +12,8 @@ describe('scopeCss', () => {
 
   it('moves the page rules onto the box itself', () => {
     expect(out).not.toMatch(/:root|(^|\n)body\s*\{/);
-    expect(out).toContain(':scope {\n  --ink: #000;\n}');
-    expect(out).toContain(':scope {\n  margin: 0;\n}');
+    expect(out).toContain(':where(:scope) {\n  --ink: #000;\n}');
+    expect(out).toContain(':where(:scope) {\n  margin: 0;\n}');
   });
 
   it('drops the build marker and lets the host set the width', () => {
