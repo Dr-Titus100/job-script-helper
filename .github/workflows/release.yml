@@ -1,0 +1,36 @@
+name: Release
+
+# When a release is published on GitHub, this builds the embed files, checks them and attaches them to the
+# release with a SHA256SUMS file. Other sites pin a release by its tag and these checksums.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  embed:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run check:copy
+      - run: npm test
+      - name: Write checksums
+        working-directory: dist-embed
+        run: sha256sum job-script-helper.js job-script-helper.css > SHA256SUMS && cat SHA256SUMS
+      - name: Attach the files to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release upload "${{ github.event.release.tag_name }}"
+          dist-embed/job-script-helper.js dist-embed/job-script-helper.css dist-embed/SHA256SUMS
+          --clobber --repo "${{ github.repository }}"

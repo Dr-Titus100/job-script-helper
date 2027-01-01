@@ -4,11 +4,19 @@ This file lists the changes in each release. The format follows [Keep a Changelo
 
 ## [Unreleased]
 
+### Added
+
+- An embed build for other sites. `npm run build` writes `job-script-helper.js` and `job-script-helper.css` to `dist-embed/`, and a host page opens either view in a box on its own page. The README's "Put it on another site" section shows how.
+- The embed keeps all its styles inside its box, and a host page can set the app's colour variables to match its theme.
+- On a host page, "Edit it in the form" can open the host's Write page with the pasted script's settings.
+- A release workflow that attaches the embed files and a `SHA256SUMS` file to each published release.
+
 ### Changed
 
 - The project is now called Job Script Helper, and the repository is `job-script-helper`. The old name covered Slurm only, and the page also writes PBS Pro and LSF scripts. Old GitHub links redirect to the new name.
 - The page title, header, footer link and the "report an outdated preset" links use the new name.
 - The README has a table of every cluster preset and a link to this file.
+- The app's markup moved from `index.html` to `src/app.html`, and `src/app.ts` draws it into the page. The standalone page works as before.
 
 ## [0.4.0] - 2027-01-01
 

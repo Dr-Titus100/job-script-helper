@@ -15,14 +15,14 @@ const check = (where, text) => {
   }
 };
 
-// Visible text of the built page. Scripts, styles and attributes are left out.
-const html = readFileSync('dist/index.html', 'utf8')
+// Visible text of the built page and of the app markup it draws. Scripts, styles and attributes are left out.
+const html = (readFileSync('dist/index.html', 'utf8') + readFileSync('src/app.html', 'utf8'))
   .replace(/<script[\s\S]*?<\/script>/g, '')
   .replace(/<style[\s\S]*?<\/style>/g, '')
   .replace(/<(pre|code)[\s\S]*?<\/\1>/g, '');
 for (const chunk of html.split(/<[^>]+>/)) {
   const text = chunk.replace(/&[a-z]+;|&#\d+;/g, ' ').trim();
-  if (text) check('dist/index.html', text);
+  if (text) check('the page', text);
 }
 const meta = /<meta name="description"\s+content="([^"]*)"/.exec(html);
 if (meta) check('meta description', meta[1]);

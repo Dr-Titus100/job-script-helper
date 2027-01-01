@@ -78,6 +78,22 @@ The unit tests compare generated scripts with the reference scripts in `tests/fi
 
 `npm run build` writes a static site to `dist/` with relative paths, so the folder works from any web host or from a subfolder of another site. GitHub Pages can serve it for free from this public repository. It needs a workflow that runs `npm run build` and publishes `dist/`, and Pages set to deploy from GitHub Actions under Settings, Pages.
 
+## Put it on another site
+
+`npm run build` also writes an embed build to `dist-embed/`: `job-script-helper.js` and `job-script-helper.css`. Another site loads both and puts one empty box on its page:
+
+```html
+<link rel="stylesheet" href="job-script-helper.css" />
+<div data-job-script-helper data-view="write"></div>
+<script type="module" src="job-script-helper.js"></script>
+```
+
+- `data-view` opens `write` (the form) or `explain` (Explain my script). The app's own tabs stay hidden, so the host page can give each view its own page.
+- `data-write-url` is optional. On an Explain page, it is where "Edit it in the form" goes, with the pasted script's settings in the address.
+- Every style sits inside `@scope (.jsh)`, so the app can't change the rest of the host page. To match the host's colours, set the app's colour variables (`--ink`, `--paper`, `--card`, `--line`, `--focus` and the others at the top of `src/style.css`) on a `.jsh` rule in the host's stylesheet.
+
+Publishing a release on GitHub runs `.github/workflows/release.yml`, which checks the build and attaches the two files with a `SHA256SUMS` file, so a host site can pin a release by tag and checksum.
+
 ## Add your cluster
 
 Each cluster is one JSON file in `src/presets/`. See [CONTRIBUTING.md](CONTRIBUTING.md) for the format and the steps. If a preset is out of date, the page links to a new issue for it, or you can [open one here](https://github.com/Dr-Titus100/job-script-helper/issues/new).
