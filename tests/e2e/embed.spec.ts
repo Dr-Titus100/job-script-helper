@@ -78,6 +78,7 @@ test('the app reads its own checkboxes, not ones on the host page', async ({ pag
   await host(p);
   await p.goto(`${HOST}/write/`);
   await expect(p.locator('#script .line').first()).toBeVisible();
+  await p.locator('.jsh #cluster').selectOption('borah');
   await p.locator('.jsh [name=commentLines]').check();
   await expect(p.locator('#script')).toContainText('# Sends the job to the "bsudfq" partition');
   await expect(p.locator('#host-box')).not.toBeChecked();

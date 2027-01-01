@@ -8,9 +8,11 @@ test.beforeEach(async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('starts with a working Borah script', async ({ page }) => {
+test('starts on Any cluster with a working script', async ({ page }) => {
   const script = page.locator('#script');
-  await expect(script).toContainText('#SBATCH --partition=bsudfq');
+  await expect(page.locator('#cluster')).toHaveValue('generic');
+  await expect(page.locator('#explain-cluster')).toHaveValue('generic');
+  await expect(script).not.toContainText('--partition=');
   await expect(script).toContainText('#SBATCH --time=01:00:00');
   await expect(page.locator('#warnings .w-error')).toHaveCount(0);
 });
@@ -24,6 +26,7 @@ test('updates the script as the form changes', async ({ page }) => {
 });
 
 test('warns about a GPU on a CPU partition and too much memory', async ({ page }) => {
+  await page.selectOption('#cluster', 'borah');
   await page.fill('[name=gpus]', '1');
   await page.fill('[name=memGB]', '500');
   const warnings = page.locator('#warnings');
@@ -32,6 +35,7 @@ test('warns about a GPU on a CPU partition and too much memory', async ({ page }
 });
 
 test('offers GPU types on a mixed GPU partition', async ({ page }) => {
+  await page.selectOption('#cluster', 'borah');
   await page.selectOption('#partition-select', 'gpu');
   await page.fill('[name=gpus]', '2');
   await page.selectOption('#gpu-type-select', 'L40');
@@ -63,6 +67,7 @@ test('job array adds the array line and the example command', async ({ page }) =
 });
 
 test('comments switch writes explanations into the script', async ({ page }) => {
+  await page.selectOption('#cluster', 'borah');
   await page.check('[name=commentLines]');
   await expect(page.locator('#script')).toContainText('# Sends the job to the "bsudfq" partition');
 });
@@ -77,6 +82,7 @@ test('download gives job.sh with the script', async ({ page }) => {
 
 test('share link restores the settings', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
+  await page.selectOption('#cluster', 'borah');
   await page.fill('[name=jobName]', 'shared-run');
   await page.selectOption('#partition-select', 'bigmem');
   await page.click('#share');
@@ -86,6 +92,7 @@ test('share link restores the settings', async ({ page, context }) => {
   await other.goto(url);
   await expect(other.locator('#script')).toContainText('--job-name=shared-run');
   await expect(other.locator('#script')).toContainText('--partition=bigmem');
+  await expect(other.locator('#cluster')).toHaveValue('borah');
 });
 
 test('page fits a phone screen', async ({ page }) => {
@@ -249,4 +256,11 @@ test('Google Cloud and Azure copy with their own tools', async ({ page }) => {
   await expect(script).toContainText('azcopy copy "$RESULTS_DIR/*"');
   await page.locator('#script .line', { hasText: 'AZCOPY_AUTO_LOGIN_TYPE' }).click();
   await expect(page.locator('#explain')).toContainText('managed identity');
+});
+
+test('drop-downs show an arrow and section labels are bold', async ({ page }) => {
+  const select = await page.locator('#cluster').evaluate((el) => getComputedStyle(el).backgroundImage);
+  expect(select).toContain('linear-gradient');
+  const weight = await page.locator('legend').first().evaluate((el) => Number(getComputedStyle(el).fontWeight));
+  expect(weight).toBeGreaterThanOrEqual(700);
 });

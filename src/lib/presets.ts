@@ -58,7 +58,7 @@ export function partitionLabel(p: Partition): string {
 }
 
 /** The form a new visitor starts with. */
-export function defaultForm(presetId = 'borah'): JobForm {
+export function defaultForm(presetId = 'generic'): JobForm {
   const preset = getPreset(presetId);
   return {
     format: preset.scheduler ?? 'slurm',
