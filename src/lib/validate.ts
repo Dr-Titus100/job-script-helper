@@ -1,6 +1,7 @@
 import type { JobForm, Preset, Severity, Warning } from './types';
 import { getPartition, partitionLabel } from './presets';
-import { commandLines, outputPath, splitModules } from './generate';
+import { commandLines, extraOptions, outputPath, splitModules } from './generate';
+import { parseOptions } from './options';
 import { describeMinutes, parseSlurmTime, toMinutes } from './time';
 import { lsfPath, lsfVars, pbsArray, pbsVars } from './formats';
 
@@ -205,6 +206,23 @@ export function validate(form: JobForm, preset: Preset): Warning[] {
 
   if (form.exclusive && coresPerNodeNeeded < (partition?.coresPerNode ?? Infinity) / 2) {
     add('exclusive-small', 'note', 'You reserve whole nodes but use less than half the cores. That makes the wait longer and blocks other users.', 'exclusive');
+  }
+
+  // Options typed in the "other options" field
+  const extra = extraOptions(form);
+  if (form.format !== 'slurm' && extra.length) {
+    add('extra-slurm-only', 'warning', `The other Slurm options are left out of the ${form.format === 'pbs' ? 'PBS' : 'LSF'} script, because they only work under Slurm. Add the matching lines by hand.`, 'extraDirectives');
+  }
+  if (form.format === 'slurm') {
+    const bad = extra.filter((l) => !l.startsWith('-'));
+    if (bad.length) {
+      add('extra-not-option', 'error', `"${bad[0]}" in the other options does not start with a dash, so sbatch cannot read it. Write it like --dependency=afterok:12345.`, 'extraDirectives');
+    }
+    const formWrites = new Set(['job-name', 'account', 'partition', 'nodes', 'ntasks', 'cpus-per-task', 'time', 'output']);
+    const twice = extra.flatMap((l) => parseOptions(l).map((o) => o.name)).filter((n) => formWrites.has(n));
+    if (twice.length) {
+      add('extra-duplicate', 'warning', `The form already writes --${twice[0]}. Slurm uses the last one, so the line in the other options wins. Set it in the form.`, 'extraDirectives');
+    }
   }
 
   // PBS and LSF output

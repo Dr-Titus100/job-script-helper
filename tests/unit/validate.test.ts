@@ -183,3 +183,19 @@ describe('new presets and formats', () => {
     expect(fids({ format: 'lsf', arrayEnabled: true })).not.toContain('lsf-array-output');
   });
 });
+
+describe('other Slurm options', () => {
+  const base = () => ({ ...defaultForm('borah'), extraDirectives: '--dependency=afterok:1' });
+  it('writes nothing wrong for a plain option', () => {
+    expect(validate(base(), getPreset('borah')).map((w) => w.id)).not.toContain('extra-not-option');
+  });
+  it('flags a line without a dash and a repeated option', () => {
+    const ids = validate({ ...base(), extraDirectives: 'dependency=afterok:1\n--time=5' }, getPreset('borah')).map((w) => w.id);
+    expect(ids).toContain('extra-not-option');
+    expect(ids).toContain('extra-duplicate');
+  });
+  it('warns that PBS and LSF leave them out', () => {
+    expect(validate({ ...base(), format: 'pbs', cluster: 'generic' }, getPreset('generic')).map((w) => w.id)).toContain('extra-slurm-only');
+  });
+});
+

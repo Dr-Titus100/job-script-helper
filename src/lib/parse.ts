@@ -2,6 +2,10 @@ import type { JobForm, MailType, ScriptLine, Severity, Warning } from './types';
 import { defaultForm, getPreset } from './presets';
 import { validate } from './validate';
 import { describeMinutes, parseSlurmTime } from './time';
+import { DIRECTIVES, formatOption, parseMemMB, parseOptions, parseTimeValue } from './options';
+
+export { DIRECTIVES, parseMemMB, parseOptions, parseTimeValue, tokenize } from './options';
+export type { Option } from './options';
 
 /**
  * "Explain my script": reads a pasted Slurm script, explains each line,
@@ -18,162 +22,6 @@ export interface ExplainedScript {
   scheduler: 'slurm' | 'pbs' | 'lsf' | 'none';
 }
 
-const SHORT: Record<string, string> = {
-  J: 'job-name', A: 'account', p: 'partition', N: 'nodes', n: 'ntasks', c: 'cpus-per-task', t: 'time',
-  o: 'output', e: 'error', a: 'array', G: 'gpus', q: 'qos', C: 'constraint', D: 'chdir', d: 'dependency',
-  w: 'nodelist', x: 'exclude', L: 'licenses', i: 'input', k: 'no-kill', s: 'oversubscribe', W: 'wait',
-  H: 'hold', b: 'begin', S: 'core-spec', m: 'distribution',
-};
-
-const FLAGS = new Set([
-  'exclusive', 'requeue', 'no-requeue', 'hold', 'overcommit', 'contiguous', 'spread-job', 'use-min-nodes',
-  'no-kill', 'oversubscribe', 'wait', 'parsable', 'test-only', 'quiet', 'verbose',
-]);
-
-const mb = (n: number) => (n >= 1024 ? `${Math.round((n / 1024) * 10) / 10} GB` : `${n} MB`);
-
-/** Megabytes in a Slurm memory value such as 4G, 500M or 4000. null when it cannot be read. */
-export function parseMemMB(value: string): number | null {
-  const m = /^(\d+(?:\.\d+)?)\s*([KMGT])?B?$/i.exec(value.trim());
-  if (!m) return null;
-  const n = Number(m[1]);
-  const unit = (m[2] ?? 'M').toUpperCase();
-  return unit === 'K' ? n / 1024 : unit === 'M' ? n : unit === 'G' ? n * 1024 : n * 1024 * 1024;
-}
-
-/** Minutes in a Slurm time value, including the bare minutes form. */
-export function parseTimeValue(value: string): number | null {
-  const v = value.trim();
-  if (/^\d+$/.test(v)) return Number(v);
-  if (/^(infinite|unlimited)$/i.test(v)) return null;
-  return parseSlurmTime(v);
-}
-
-/** Splits the text after #SBATCH into options, honouring quotes and stopping at an inline comment. */
-export function tokenize(text: string): string[] {
-  const out: string[] = [];
-  const re = /"([^"]*)"|'([^']*)'|(\S+)/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(text))) {
-    const tok = m[1] ?? m[2] ?? m[3];
-    if (m[3] && tok.startsWith('#')) break;
-    out.push(tok);
-  }
-  return out;
-}
-
-export interface Option {
-  name: string;
-  value: string;
-  /** False for names this tool does not know. */
-  known: boolean;
-}
-
-/** Reads the options on one #SBATCH line. */
-export function parseOptions(rest: string): Option[] {
-  const tokens = tokenize(rest);
-  const out: Option[] = [];
-  for (let i = 0; i < tokens.length; i++) {
-    const tok = tokens[i];
-    let name = '';
-    let value = '';
-    if (tok.startsWith('--')) {
-      const eq = tok.indexOf('=');
-      name = eq === -1 ? tok.slice(2) : tok.slice(2, eq);
-      if (eq !== -1) value = tok.slice(eq + 1);
-      else if (!FLAGS.has(name) && i + 1 < tokens.length && !tokens[i + 1].startsWith('-')) value = tokens[++i];
-    } else if (tok.startsWith('-') && tok.length >= 2) {
-      const long = SHORT[tok[1]];
-      name = long ?? tok.slice(1);
-      if (tok.length > 2) value = tok.slice(2).replace(/^=/, '');
-      else if (!(long && FLAGS.has(long)) && i + 1 < tokens.length && !tokens[i + 1].startsWith('-')) value = tokens[++i];
-    } else {
-      continue;
-    }
-    out.push({ name, value, known: name in DIRECTIVES });
-  }
-  return out;
-}
-
-type Describe = (value: string) => string;
-
-const timeWords = (v: string) => {
-  const m = parseTimeValue(v);
-  return m === null ? `"${v}"` : describeMinutes(m);
-};
-
-/** One plain explanation per sbatch option, written by hand. */
-export const DIRECTIVES: Record<string, Describe> = {
-  'job-name': (v) => `Names the job "${v}". You see this name in squeue.`,
-  account: (v) => `Charges the job to the account "${v}".`,
-  partition: (v) => `Sends the job to the "${v}" partition, also called a queue.`,
-  qos: (v) => `Uses the "${v}" QOS, which sets the job's priority, limits and cost.`,
-  constraint: (v) => `Asks for nodes that have the feature "${v}".`,
-  nodes: (v) => `Asks for ${v} ${v === '1' ? 'node' : 'nodes'}. A node is one computer in the cluster.`,
-  ntasks: (v) => `Starts ${v} ${v === '1' ? 'copy' : 'copies'} of the program when you launch it with srun or mpirun. Tasks are for MPI.`,
-  'ntasks-per-node': (v) => `Puts ${v} tasks on each node.`,
-  'cpus-per-task': (v) => `Gives each task ${v} CPU ${v === '1' ? 'core' : 'cores'}, for programs that use threads.`,
-  mem: (v) => {
-    const n = parseMemMB(v);
-    return n === null ? `Sets memory per node to "${v}".` : `Asks for ${mb(n)} of memory on each node. A job that uses more is stopped.`;
-  },
-  'mem-per-cpu': (v) => {
-    const n = parseMemMB(v);
-    return n === null ? `Sets memory per CPU to "${v}".` : `Asks for ${mb(n)} of memory for each CPU core, so the total grows with the cores.`;
-  },
-  'mem-per-gpu': (v) => `Asks for ${parseMemMB(v) === null ? v : mb(parseMemMB(v)!)} of memory for each GPU.`,
-  gres: (v) => {
-    const m = /^gpu(?::([^:,]+))?(?::(\d+))?$/.exec(v);
-    if (!m) return `Asks for the generic resource "${v}".`;
-    const count = m[2] ?? (m[1] && /^\d+$/.test(m[1]) ? m[1] : '1');
-    const type = m[1] && !/^\d+$/.test(m[1]) ? ` of type ${m[1]}` : '';
-    return `Asks for ${count} ${count === '1' ? 'GPU' : 'GPUs'}${type} on each node.`;
-  },
-  gpus: (v) => `Asks for ${v} GPUs for the whole job.`,
-  'gpus-per-node': (v) => `Asks for ${v} GPUs on each node.`,
-  'gpus-per-task': (v) => `Gives each task ${v} GPUs.`,
-  'cpus-per-gpu': (v) => `Gives ${v} CPU cores with each GPU.`,
-  time: (v) => `Lets the job run for at most ${timeWords(v)}. Slurm stops it at that point even if it has not finished.`,
-  'time-min': (v) => `Lets Slurm start the job sooner with a shorter limit, but no less than ${timeWords(v)}.`,
-  array: (v) => `Runs this script once for each number in ${v}. Each copy gets its number in $SLURM_ARRAY_TASK_ID.`,
-  output: (v) => `Writes what the job prints to ${v}. %j becomes the job ID, %x the job name, %A and %a the array IDs.`,
-  error: (v) => `Writes error messages to ${v}.`,
-  input: (v) => `Feeds ${v} to the script as its standard input.`,
-  'mail-type': (v) => `Emails you at these points: ${v.split(',').join(', ')}.`,
-  'mail-user': (v) => `Sends the job emails to ${v}.`,
-  exclusive: () => 'Reserves whole nodes for this job, so no other job shares them.',
-  oversubscribe: () => 'Lets other jobs share the nodes with this one.',
-  chdir: (v) => `Runs the job in the folder ${v} in place of the submit folder.`,
-  dependency: (v) => `Waits to start until another job meets the condition "${v}", such as afterok:12345, which means after job 12345 finishes without error.`,
-  requeue: () => 'Puts the job back in the queue if it is stopped early, so it can start again later.',
-  'no-requeue': () => 'Keeps the job from being put back in the queue if it is stopped early.',
-  nodelist: (v) => `Asks for these exact nodes: ${v}. This can make the wait much longer.`,
-  exclude: (v) => `Keeps the job off these nodes: ${v}.`,
-  export: (v) => (v === 'NONE' ? 'Starts the job with a clean environment, so nothing from your login shell carries over.' : `Sets which environment variables the job gets from your shell: ${v}.`),
-  signal: (v) => `Sends the signal ${v} before the time limit, so the program can save its work.`,
-  'open-mode': (v) => (v === 'append' ? 'Adds to the output files in place of replacing them.' : 'Replaces the output files each time.'),
-  begin: (v) => `Holds the job until ${v}.`,
-  hint: (v) => `Gives Slurm a hint about the job's needs: ${v}.`,
-  distribution: (v) => `Sets how tasks are laid out over nodes and sockets: ${v}.`,
-  licenses: (v) => `Asks for software licenses: ${v}.`,
-  reservation: (v) => `Runs inside the reservation "${v}".`,
-  tmp: (v) => `Asks for at least ${v} of local disk on each node.`,
-  comment: (v) => `Adds the note "${v}" to the job record.`,
-  hold: () => 'Submits the job on hold. It waits until you run scontrol release.',
-  'threads-per-core': (v) => `Uses ${v} hardware ${v === '1' ? 'thread' : 'threads'} per core.`,
-  mincpus: (v) => `Asks for nodes with at least ${v} CPUs each.`,
-  'core-spec': (v) => `Keeps ${v} cores per node free for the system.`,
-  wait: () => 'Makes sbatch wait until the job ends before it returns.',
-  'no-kill': () => 'Keeps the job running if one of its nodes fails.',
-  overcommit: () => 'Lets more tasks share a CPU than it has cores.',
-  contiguous: () => 'Asks for nodes that sit next to each other.',
-  'spread-job': () => 'Spreads the job over as many nodes as it can.',
-  'use-min-nodes': () => 'Uses the smallest node count from a range.',
-  'test-only': () => 'Checks when the job would start, without submitting it.',
-  parsable: () => 'Prints only the job ID when you submit.',
-  quiet: () => 'Prints less when you submit.',
-  verbose: () => 'Prints more when you submit.',
-};
 
 /** Plain explanations for common shell lines in a job script. */
 const COMMANDS: [RegExp, (m: RegExpMatchArray) => string][] = [
@@ -406,22 +254,61 @@ function toForm(opts: Map<string, string>, presetId: string, modules: string[], 
   form.days = Math.floor(minutes / 1440);
   form.hours = Math.floor((minutes % 1440) / 60);
   form.minutes = minutes % 60;
-  form.exclusive = opts.has('exclusive');
+  const excl = opts.get('exclusive');
+  form.exclusive = excl !== undefined && excl === '';
   form.arrayEnabled = opts.has('array');
   form.arraySpec = opts.get('array') ?? form.arraySpec;
   const out = opts.get('output') ?? '';
   // The form leaves the output name empty when it is the default one.
   form.output = out === (form.arrayEnabled ? 'slurm-%A_%a.out' : 'slurm-%j.out') ? '' : out;
   form.error = opts.get('error') ?? '';
-  form.mailTypes = MAIL.filter((m) => (opts.get('mail-type') ?? '').toUpperCase().split(',').some((v) => v === m || v === 'ALL'));
+  const mailValues = (opts.get('mail-type') ?? '').toUpperCase().split(',').filter(Boolean);
+  const mailFits = mailValues.every((v) => v === 'ALL' || v === 'NONE' || (MAIL as string[]).includes(v));
+  form.mailTypes = mailFits ? MAIL.filter((m) => mailValues.some((v) => v === m || v === 'ALL')) : [];
   form.mailUser = opts.get('mail-user') ?? '';
-  form.modules = modules.join('\n');
-  form.condaEnv = conda;
+
+  // Options the form has no field for stay in the script as they were written.
+  const handled = new Set([
+    'job-name', 'account', 'partition', 'nodes', 'ntasks', 'cpus-per-task', 'mem', 'mem-per-cpu', 'time',
+    'array', 'output', 'error', 'mail-user',
+  ]);
+  if (!opts.has('ntasks')) handled.add('ntasks-per-node');
+  if (match && match.qos === qos) handled.add('qos');
+  if (match && match.constraint === constraint) handled.add('constraint');
+  if (gres) handled.add('gres');
+  else if (form.gpus > 0) handled.add(opts.has('gpus-per-node') ? 'gpus-per-node' : 'gpus');
+  if (form.exclusive) handled.add('exclusive');
+  if (mailFits) handled.add('mail-type');
+  form.extraDirectives = [...opts]
+    .filter(([name]) => !handled.has(name))
+    .map(([name, value]) => formatOption(name, value))
+    .join('\n');
+
+  // Setup lines move into their own fields only when the generated script runs them in the same order.
+  const isComment = (c: string) => c.trim().startsWith('#');
+  const isModule = (c: string) => /^\s*module\s+(load|add)\b/.test(c);
+  const isConda = (c: string) =>
+    /^\s*(eval\s+"\$\((conda|mamba|micromamba)\s+shell|(conda|mamba|micromamba)\s+activate|(source|\.)\s+(\S*\/)?activate\s+\S)/.test(c);
+  const isGenerated = (c: string) =>
+    /^\s*export\s+OMP_NUM_THREADS=\$\{?SLURM_CPUS_PER_TASK\}?\s*$/.test(c) ||
+    /^\s*echo\s+"Job \$SLURM_JOB_ID started/.test(c) ||
+    /^\s*echo\s+"Array task \$SLURM_ARRAY_TASK_ID"/.test(c);
+  const setup = commands.filter((c) => !isComment(c) && !isGenerated(c));
+  const firstOther = setup.findIndex((c) => !isModule(c) && !isConda(c));
+  const head = firstOther === -1 ? setup : setup.slice(0, firstOther);
+  const tail = firstOther === -1 ? [] : setup.slice(firstOther);
+  const lastModule = head.map(isModule).lastIndexOf(true);
+  const firstConda = head.findIndex(isConda);
+  const activations = commands.filter((c) => isConda(c) && !/^\s*eval\b/.test(c)).length;
+  const safe =
+    !tail.some((c) => isModule(c) || isConda(c)) &&
+    (firstConda === -1 || lastModule < firstConda) &&
+    activations <= 1;
+  form.modules = safe ? modules.join('\n') : '';
+  form.condaEnv = safe ? conda : '';
   form.command = commands
-    .filter((c) => !/^\s*module\s+(load|add)\b/.test(c))
-    .filter((c) => !/^\s*(eval\s+"\$\((conda|mamba|micromamba)\s+shell|(conda|mamba|micromamba)\s+activate|(source|\.)\s+(\S*\/)?activate)\b/.test(c))
-    .filter((c) => !/^\s*export\s+OMP_NUM_THREADS=\$\{?SLURM_CPUS_PER_TASK\}?\s*$/.test(c))
-    .filter((c) => !/^\s*echo\s+"Job \$SLURM_JOB_ID started/.test(c) && !/^\s*echo\s+"Array task \$SLURM_ARRAY_TASK_ID"/.test(c))
+    .filter((c) => !isGenerated(c))
+    .filter((c) => !safe || (!isModule(c) && !isConda(c)))
     .join('\n');
   return form;
 }

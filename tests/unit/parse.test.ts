@@ -114,3 +114,64 @@ describe('mistakes in hand-written scripts', () => {
     }
   });
 });
+
+describe('loading a script into the form', () => {
+  const load = (script: string, preset = 'borah') => {
+    const form = explainScript(script, preset).form;
+    return { form, script: generateScript(form) };
+  };
+
+  it('keeps quoted values that follow an equals sign', () => {
+    expect(parseOptions(' --output="my log.txt" --job-name=\'a b\'').map((o) => [o.name, o.value])).toEqual([
+      ['output', 'my log.txt'],
+      ['job-name', 'a b'],
+    ]);
+    const { form, script } = load('#!/bin/bash\n#SBATCH --output="my log.txt"\npython run.py\n');
+    expect(form.output).toBe('my log.txt');
+    expect(script).toContain('#SBATCH --output="my log.txt"');
+  });
+
+  it('keeps options the form has no field for', () => {
+    const { form, script } = load(
+      '#!/bin/bash\n#SBATCH --time=1:00:00\n#SBATCH --dependency=afterok:123\n#SBATCH -D /scratch/job\n#SBATCH --requeue\n#SBATCH --mail-type=END,TIME_LIMIT_80\npython run.py\n',
+    );
+    expect(form.extraDirectives.split('\n')).toEqual([
+      '--dependency=afterok:123',
+      '--chdir=/scratch/job',
+      '--requeue',
+      '--mail-type=END,TIME_LIMIT_80',
+    ]);
+    expect(script).toContain('#SBATCH --dependency=afterok:123\n');
+    expect(script).toContain('#SBATCH --chdir=/scratch/job\n');
+    expect(script).toContain('#SBATCH --requeue\n');
+    expect(script).toContain('#SBATCH --mail-type=END,TIME_LIMIT_80\n');
+    expect(script.match(/--mail-type/g)).toHaveLength(1);
+  });
+
+  it('keeps a QOS the preset does not know', () => {
+    const { form, script } = load('#!/bin/bash\n#SBATCH -p short\n#SBATCH --qos=special\nhostname\n');
+    expect(form.partition).toBe('short');
+    expect(script).toContain('#SBATCH --partition=short\n');
+    expect(script).toContain('#SBATCH --qos=special\n');
+  });
+
+  it('keeps module purge before module load', () => {
+    const { form, script } = load('#!/bin/bash\n#SBATCH -t 10\nmodule purge\nmodule load python\npython run.py\n');
+    expect(form.modules).toBe('');
+    const body = script.slice(script.indexOf('module purge'));
+    expect(body.startsWith('module purge\nmodule load python\npython run.py')).toBe(true);
+  });
+
+  it('keeps a module load that comes after other commands', () => {
+    const { script } = load('#!/bin/bash\n#SBATCH -t 10\ncd data\nmodule load python\npython run.py\n');
+    expect(script).toContain('cd data\nmodule load python\npython run.py');
+  });
+
+  it('still moves modules into the form when the order stays the same', () => {
+    const { form } = load('#!/bin/bash\n#SBATCH -t 10\nmodule load gcc python\nconda activate ml\npython run.py\n');
+    expect(form.modules).toBe('gcc\npython');
+    expect(form.condaEnv).toBe('ml');
+    expect(form.command).toBe('python run.py');
+  });
+});
+

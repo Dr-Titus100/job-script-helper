@@ -89,7 +89,7 @@ function fillForm(): void {
     if (el) el.value = String(form[name]);
   };
   (['jobName', 'account', 'nodes', 'ntasks', 'cpusPerTask', 'memGB', 'memMode', 'gpus', 'days', 'hours', 'minutes',
-    'arraySpec', 'output', 'error', 'mailUser', 'modules', 'condaEnv', 'command'] as (keyof JobForm)[]).forEach(setValue);
+    'arraySpec', 'output', 'error', 'mailUser', 'modules', 'condaEnv', 'command', 'extraDirectives'] as (keyof JobForm)[]).forEach(setValue);
   (['exclusive', 'arrayEnabled', 'commentLines'] as const).forEach((name) => {
     const el = document.querySelector(`[name="${name}"]`) as HTMLInputElement;
     el.checked = form[name];
@@ -145,6 +145,7 @@ function readForm(): JobForm {
     modules: text('modules'),
     condaEnv: text('condaEnv'),
     command: text('command'),
+    extraDirectives: text('extraDirectives'),
     commentLines: checked('commentLines'),
   };
 }

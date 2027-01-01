@@ -3,6 +3,7 @@ import { explain } from './explain';
 import { getPartition, getPreset } from './presets';
 import { lsfLines, pbsLines } from './formats';
 import { formatSlurmTime, toMinutes } from './time';
+import { explainOptionLine } from './options';
 
 /** Memory as Slurm writes it: whole gigabytes as G, anything else in M. */
 export function formatMem(gb: number): string {
@@ -26,6 +27,14 @@ export function commandLines(text: string): string[] {
   return lines;
 }
 
+/** The extra Slurm options, one per entry, without blank lines. */
+export function extraOptions(form: JobForm): string[] {
+  return (form.extraDirectives ?? '')
+    .split(/\r?\n/)
+    .map((l) => l.trim().replace(/^#SBATCH\s+/, ''))
+    .filter(Boolean);
+}
+
 /** Output file name, filling in a sensible default when the field is empty. */
 export function outputPath(form: JobForm): string {
   const value = form.output.trim();
@@ -43,7 +52,9 @@ export function generateLines(form: JobForm): ScriptLine[] {
   if (form.format === 'lsf') return form.commentLines ? withComments(lsfLines(form)) : lsfLines(form);
   const lines: ScriptLine[] = [];
   const directive = (key: string, flag: string, value?: string | number) => {
-    const text = value === undefined ? `#SBATCH --${flag}` : `#SBATCH --${flag}=${value}`;
+    // sbatch splits option lines at spaces, so a value with a space needs quotes.
+    const v = typeof value === 'string' && /\s/.test(value) ? `"${value.replace(/"/g, '')}"` : value;
+    const text = value === undefined ? `#SBATCH --${flag}` : `#SBATCH --${flag}=${v}`;
     lines.push({ text, key, kind: 'directive', explain: explain(key, form) });
   };
   const command = (text: string, key?: string) => {
@@ -77,6 +88,9 @@ export function generateLines(form: JobForm): ScriptLine[] {
   if (form.mailTypes.length) directive('mail-type', 'mail-type', form.mailTypes.join(','));
   if (form.mailUser.trim()) directive('mail-user', 'mail-user', form.mailUser.trim());
   if (form.exclusive) directive('exclusive', 'exclusive');
+  for (const opt of extraOptions(form)) {
+    lines.push({ text: `#SBATCH ${opt}`, kind: 'directive', explain: explainOptionLine(opt) });
+  }
 
   lines.push({ text: '', kind: 'blank' });
   command('echo "Job $SLURM_JOB_ID started on $(hostname) at $(date)"', 'job-info');

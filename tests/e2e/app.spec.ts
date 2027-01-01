@@ -157,3 +157,13 @@ test('the example script explains itself', async ({ page }) => {
   await expect(page.locator('#explain-warnings .w-error')).toHaveCount(1);
   await expect(page.locator('#explain-lines li')).toHaveCount(10);
 });
+
+test('loading a script keeps options the form has no field for', async ({ page }) => {
+  await page.click('#tab-explain');
+  await page.fill('#paste', '#!/bin/bash\n#SBATCH --time=1:00:00\n#SBATCH --dependency=afterok:123\nmodule purge\nmodule load python\npython run.py\n');
+  await page.click('#explain-edit');
+  await expect(page.locator('[name=extraDirectives]')).toHaveValue('--dependency=afterok:123');
+  const script = page.locator('#script');
+  await expect(script).toContainText('#SBATCH --dependency=afterok:123');
+  await expect(page.locator('[name=command]')).toHaveValue('module purge\nmodule load python\npython run.py');
+});

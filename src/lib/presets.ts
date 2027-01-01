@@ -52,6 +52,7 @@ export function defaultForm(presetId = 'borah'): JobForm {
     modules: '',
     condaEnv: '',
     command: 'python my_script.py',
+    extraDirectives: '',
     commentLines: false,
   };
 }

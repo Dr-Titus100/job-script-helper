@@ -93,6 +93,8 @@ export interface JobForm {
   condaEnv: string;
   /** Commands to run, one per line. */
   command: string;
+  /** More Slurm options the form has no field for, one per line, such as --dependency=afterok:12345. */
+  extraDirectives: string;
   /** Write each explanation as a comment above its line. */
   commentLines: boolean;
 }
