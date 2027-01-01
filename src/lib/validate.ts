@@ -208,6 +208,59 @@ export function validate(form: JobForm, preset: Preset): Warning[] {
     add('exclusive-small', 'note', 'You reserve whole nodes but use less than half the cores. That makes the wait longer and blocks other users.', 'exclusive');
   }
 
+  // AWS clusters
+  if (form.format === 'slurm' && preset.aws) {
+    const type = form.instanceType.trim();
+    if (type && !/^[a-z][a-z0-9-]*\.[a-z0-9-]+$/.test(type)) {
+      add('instance-type-format', 'warning', `"${type}" does not look like an EC2 instance type. They look like c6i.2xlarge or g5.xlarge, in lower case.`, 'instanceType');
+    }
+    if (type && preset.aws === 'pcs') {
+      add('pcs-features', 'note', 'PCS knows the instance type only if your admin added it as a feature on the compute node group. Run sinfo -o "%P %f" to check. If it is not there, leave the instance type empty.', 'instanceType');
+    }
+    if (preset.aws === 'parallelcluster' && form.memGB > 0 && form.memMode === 'per-cpu') {
+      add('pcluster-mem-per-cpu', 'warning', 'AWS advises against memory per CPU unless the admin turned on memory-based scheduling, which is off by default. Ask for memory per node.', 'memMode');
+    }
+    if (form.gpus > 0 && form.gpuType.trim()) {
+      add('aws-gpu-type', 'warning', 'AWS clusters seldom name GPU types in Slurm. Pick the GPU through the instance type, such as g5.xlarge for an A10G, and leave the GPU type empty.', 'gpuType');
+    }
+  }
+
+  // Amazon S3
+  const keyPattern = /AWS_SECRET_ACCESS_KEY|aws_secret_access_key|\bAKIA[0-9A-Z]{16}\b|aws\s+configure\s+set/;
+  if (keyPattern.test(form.command) || keyPattern.test(form.extraDirectives)) {
+    add('aws-keys-in-script', 'error', 'The script holds AWS keys, so anyone who can read it or the job details can see them. Use the instance role on AWS, or an AWS profile set up on the cluster.', 'command');
+  }
+  if (form.s3Enabled) {
+    const input = form.s3Input.trim();
+    const output = form.s3Output.trim();
+    if (!input && !output) {
+      add('s3-empty', 'warning', 'S3 copying is on, but no S3 path is set. Fill in where to copy from, where to upload to, or both.', 's3Input');
+    }
+    if (input && !/^s3:\/\/[a-z0-9][a-z0-9.-]+[a-z0-9]/.test(input)) {
+      add('s3-input-url', 'error', `"${input}" is not an S3 path. It should start with s3:// and the bucket name, such as s3://my-bucket/data/.`, 's3Input');
+    }
+    if (output && !/^s3:\/\/[a-z0-9][a-z0-9.-]+[a-z0-9]/.test(output)) {
+      add('s3-output-url', 'error', `"${output}" is not an S3 path. It should start with s3:// and the bucket name, such as s3://my-bucket/results/.`, 's3Output');
+    }
+    if (input.endsWith('/') && form.arrayEnabled) {
+      add('s3-array-input', 'note', 'Every array task downloads the whole input folder. For a big folder, copy only the file each task needs in your command.', 's3Input');
+    }
+    const dir = form.s3Results.trim().replace(/\/+$/, '') || 'results';
+    if (output && form.arrayEnabled && !commands.includes('RESULTS_DIR')) {
+      add('s3-array-results', 'warning', `Array tasks run in the same folder, so they would overwrite each other's results. Save each task's output in "$RESULTS_DIR", which is ${dir}/task-N, a folder for each task. Only that folder gets uploaded.`, 'command');
+    } else if (output && !commands.includes('RESULTS_DIR') && !commands.includes(dir)) {
+      add('s3-results-unused', 'note', `Only files in ${dir}/ get uploaded. Save your output there, or use "$RESULTS_DIR" in your command.`, 's3Results');
+    }
+    add(
+      's3-credentials',
+      'note',
+      preset.aws
+        ? 'The nodes reach S3 through their instance role, so no keys go in the script. The role needs read access to the input and write access to the results.'
+        : 'The nodes need the AWS CLI and permission to use the bucket. Ask your admin how that is set up on this cluster.',
+      's3Input',
+    );
+  }
+
   // Options typed in the "other options" field
   const extra = extraOptions(form);
   if (form.format !== 'slurm' && extra.length) {

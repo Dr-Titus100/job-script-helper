@@ -23,6 +23,7 @@ A preset tells the page which partitions a cluster has and what their limits are
 | `accountRequired` | `true` if every job must name an account |
 | `moduleHints` | Modules shown as quick picks |
 | `notes` | One or two sentences shown under the preset |
+| `aws` | Optional. `parallelcluster` or `pcs` for clusters on AWS, which turns on the instance type field and AWS notes |
 | `partitions` | One entry per partition, described below |
 
 Each partition has:

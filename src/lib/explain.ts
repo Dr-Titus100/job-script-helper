@@ -1,6 +1,7 @@
 import type { JobForm } from './types';
 import { describeMinutes, toMinutes } from './time';
 import { getPartition, getPreset } from './presets';
+import { s3LocalName, s3ResultsDir } from './s3';
 
 /**
  * Hand-written explanations, one per kind of line. Each takes the form so
@@ -12,6 +13,8 @@ type Explainer = (f: JobForm) => string;
 const known = (f: JobForm) => getPartition(getPreset(f.cluster), f.partition);
 const qosName = (f: JobForm) => known(f)?.qos ?? '';
 const constraintName = (f: JobForm) => known(f)?.constraint ?? '';
+
+const aws = (f: JobForm) => (f.format === 'slurm' ? getPreset(f.cluster).aws : undefined);
 
 const schedulerName = (f: JobForm) => (f.format === 'pbs' ? 'PBS' : f.format === 'lsf' ? 'LSF' : 'Slurm');
 const arrayVar = (f: JobForm) =>
@@ -42,7 +45,14 @@ export const EXPLAIN: Record<string, Explainer> = {
     `Charges the job to the account "${f.account}". Some clusters need this to know which group or grant pays for the time.`,
 
   partition: (f) =>
-    `Sends the job to the "${f.partition}" partition, also called a queue. Each partition has its own nodes, limits and wait times.`,
+    aws(f)
+      ? `Sends the job to the "${f.partition}" queue. On AWS a queue starts EC2 instances when jobs need them, so a job can wait a few minutes while its nodes boot.`
+      : `Sends the job to the "${f.partition}" partition, also called a queue. Each partition has its own nodes, limits and wait times.`,
+
+  'aws-instance': (f) =>
+    aws(f) === 'pcs'
+      ? `Asks for nodes with the feature "${f.instanceType.trim()}". On PCS this works when your admin added the instance type as a feature on the compute node group.`
+      : `Asks for ${f.instanceType.trim()} instances. ParallelCluster tags every node with its EC2 instance type, so this picks the machine the job runs on.`,
 
   qos: (f) => `Uses the "${qosName(f)}" QOS. The QOS decides the job's priority, its limits and what it costs.`,
 
@@ -65,7 +75,9 @@ export const EXPLAIN: Record<string, Explainer> = {
     `Gives each task ${plural(f.cpusPerTask, 'CPU core')}. This is the setting for programs that use threads, such as OpenMP, Python multiprocessing or R parallel.`,
 
   mem: (f) =>
-    `Asks for ${f.memGB} GB of memory on each node. If the job uses more, Slurm stops it with an out of memory error.`,
+    aws(f) === 'parallelcluster'
+      ? `Asks for nodes with at least ${f.memGB} GB of memory. ParallelCluster only holds the job to this amount when the admin turned on memory-based scheduling.`
+      : `Asks for ${f.memGB} GB of memory on each node. If the job uses more, Slurm stops it with an out of memory error.`,
 
   'mem-per-cpu': (f) =>
     `Asks for ${f.memGB} GB of memory for each CPU core, so the total grows with the cores you ask for. Use either this or --mem, never both.`,
@@ -76,7 +88,7 @@ export const EXPLAIN: Record<string, Explainer> = {
       : `Asks for ${plural(f.gpus, 'GPU')} on each node, of whatever type the partition has free.`,
 
   time: (f) =>
-    `Lets the job run for at most ${describeMinutes(toMinutes(f.days, f.hours, f.minutes))}. Slurm stops it at that point even if it has not finished, so leave some room. Shorter limits often start sooner.`,
+    `Lets the job run for at most ${describeMinutes(toMinutes(f.days, f.hours, f.minutes))}. Slurm stops it at that point even if it has not finished, so leave some room. Shorter limits often start sooner.${aws(f) ? ' On AWS you pay for the instances while the job runs, so the limit also caps the cost.' : ''}`,
 
   array: (f) =>
     `Runs this script once for each number in ${f.arraySpec}. Each copy gets its own number in $SLURM_ARRAY_TASK_ID. A % sign at the end caps how many run at once.`,
@@ -94,6 +106,26 @@ export const EXPLAIN: Record<string, Explainer> = {
 
   exclusive: () =>
     'Reserves whole nodes for this job, so no other job shares them. It can make the wait longer.',
+
+  's3-in-file': (f) =>
+    `Copies ${f.s3Input.trim()} from S3 into the job's folder before your command runs. If the copy fails, the job stops here, so your program never runs on missing input.`,
+
+  's3-in-dir': (f) =>
+    `Copies the S3 folder ${f.s3Input.trim()} into ${s3LocalName(f.s3Input)}/ before your command runs. sync skips files that are already there and unchanged. If the copy fails, the job stops here.`,
+
+  's3-results-dir': (f) =>
+    f.arrayEnabled
+      ? `Sets RESULTS_DIR to ${s3ResultsDir(f)}/task-N, a separate folder for each array task, so tasks do not overwrite each other. Save your output in "$RESULTS_DIR".`
+      : `Sets RESULTS_DIR to ${s3ResultsDir(f)}. Save your output in "$RESULTS_DIR" so it gets uploaded.`,
+
+  's3-mkdir': () => 'Makes the results folder, so your program has a place to write its output.',
+
+  's3-status': () => 'Saves the exit code of your last command, so the job still shows a failure after the upload.',
+
+  's3-out': (f) =>
+    `Uploads the results folder to S3 when your command ends, even if it failed. If the upload fails, the job reports a failure too. Each ${f.arrayEnabled ? 'array task gets its own folder, named after the job ID and task number' : 'job gets its own folder, named after its job ID'}, so runs do not overwrite each other.`,
+
+  's3-exit': (f) => `Ends the job with your command's exit code, so ${schedulerName(f)} marks a failed run as failed.`,
 
   'job-info': () =>
     'Prints the job ID, the node and the start time at the top of the output file. This helps when you ask for support.',

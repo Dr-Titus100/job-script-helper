@@ -175,3 +175,23 @@ describe('loading a script into the form', () => {
   });
 });
 
+
+describe('AWS scripts', () => {
+  it('reads an instance type back from --constraint on AWS presets only', () => {
+    const script = '#!/bin/bash\n#SBATCH -p compute\n#SBATCH -C c6i.large\n#SBATCH -t 10\nhostname\n';
+    expect(explainScript(script, 'aws-parallelcluster').form.instanceType).toBe('c6i.large');
+    expect(explainScript(script, 'borah').form.extraDirectives).toBe('--constraint=c6i.large');
+    expect(explainScript(script.replace('c6i.large', 'static'), 'aws-parallelcluster').form.extraDirectives).toBe('--constraint=static');
+  });
+  it('leaves a hand-written S3 step in the command', () => {
+    const { form } = explainScript('#!/bin/bash\n#SBATCH -t 10\naws s3 cp s3://b/x.csv data/\npython a.py\naws s3 cp out.txt s3://b/out/\n', 'aws-pcs');
+    expect(form.s3Enabled).toBe(false);
+    expect(form.command).toBe('aws s3 cp s3://b/x.csv data/\npython a.py\naws s3 cp out.txt s3://b/out/');
+  });
+  it('explains the S3 lines', () => {
+    const { lines } = explainScript(generateScript(CASES['pcluster-s3']), 'aws-parallelcluster');
+    const text = lines.map((l) => `${l.text} => ${l.explain}`).join('\n');
+    expect(text).toMatch(/aws s3 sync "s3:\/\/my-lab-data\/inputs\/" "inputs\/" \|\| .* => Copies the S3 folder .* If the copy fails/);
+    expect(text).toContain('status=$? => Saves the exit code');
+  });
+});

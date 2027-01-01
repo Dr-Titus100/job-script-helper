@@ -52,6 +52,8 @@ export interface Preset {
   /** Module names users commonly load. Shown as suggestions. */
   moduleHints: string[];
   notes?: string;
+  /** Set for clusters on AWS, whose nodes are EC2 instances started on demand. */
+  aws?: 'parallelcluster' | 'pcs';
   partitions: Partition[];
 }
 
@@ -76,6 +78,8 @@ export interface JobForm {
   gpus: number;
   /** Empty means any GPU type. */
   gpuType: string;
+  /** EC2 instance type on AWS clusters, such as c6i.2xlarge. Empty means any. */
+  instanceType: string;
   days: number;
   hours: number;
   minutes: number;
@@ -95,6 +99,14 @@ export interface JobForm {
   command: string;
   /** More Slurm options the form has no field for, one per line, such as --dependency=afterok:12345. */
   extraDirectives: string;
+  /** Copy files from S3 before the command and results to S3 after it. */
+  s3Enabled: boolean;
+  /** S3 file or folder (ending in /) to copy in. Empty copies nothing in. */
+  s3Input: string;
+  /** S3 folder that receives the results. Empty uploads nothing. */
+  s3Output: string;
+  /** Local folder the program writes its results to. */
+  s3Results: string;
   /** Write each explanation as a comment above its line. */
   commentLines: boolean;
 }

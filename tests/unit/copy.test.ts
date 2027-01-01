@@ -38,6 +38,13 @@ const EXTRA: Partial<JobForm>[] = [
   { partition: 'cpu-preempt', hours: 1, cpusPerTask: 3 },
   { format: 'pbs', command: 'srun echo $SLURM_ARRAY_TASK_ID $SLURM_NTASKS', arrayEnabled: true, arraySpec: '1-4%2', output: 'a-%j' },
   { format: 'lsf', arrayEnabled: true, output: 'a-%j' },
+  { instanceType: 'C6I Large', memMode: 'per-cpu', memGB: 2, gpus: 1, gpuType: 'A10G' },
+  { instanceType: 'g5.xlarge', s3Enabled: true },
+  { s3Enabled: true, s3Input: 'my-bucket/data/', s3Output: 'bucket', arrayEnabled: true, arraySpec: '1-2' },
+  { s3Enabled: true, s3Input: 's3://ok-bucket/data/', s3Output: 's3://ok-bucket/out/', arrayEnabled: true, arraySpec: '1-2' },
+  { command: 'export AWS_SECRET_ACCESS_KEY=abc\npython a.py' },
+  { extraDirectives: 'dependency=afterok:1\n--time=5' },
+  { format: 'lsf', extraDirectives: '--requeue' },
 ];
 
 describe('house style', () => {
@@ -51,7 +58,7 @@ describe('house style', () => {
 
   it('warnings have no em dashes or semicolons', () => {
     const seen = new Set<string>();
-    for (const preset of [getPreset('borah'), getPreset('generic'), getPreset('nersc'), getPreset('lemhi')]) {
+    for (const preset of [getPreset('borah'), getPreset('generic'), getPreset('nersc'), getPreset('lemhi'), getPreset('aws-parallelcluster'), getPreset('aws-pcs')]) {
       for (const t of [...TRIGGERS, ...EXTRA]) {
         for (const w of validate({ ...defaultForm(preset.id), ...t }, preset)) {
           seen.add(w.id.startsWith('folder-') ? 'folder' : w.id);

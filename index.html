@@ -68,6 +68,10 @@
             <input name="partition" id="partition-text" type="text" autocomplete="off" spellcheck="false" placeholder="such as compute or gpu" />
           </label>
           <p id="partition-info" class="hint"></p>
+          <label class="field" id="instance-field" hidden>
+            <span>EC2 instance type <small>(leave empty for any in the queue)</small></span>
+            <input name="instanceType" type="text" autocomplete="off" spellcheck="false" placeholder="such as c6i.2xlarge or g5.xlarge" />
+          </label>
         </fieldset>
 
         <fieldset>
@@ -143,6 +147,36 @@
             <span>Command to run</span>
             <textarea name="command" rows="3" spellcheck="false" autocomplete="off"></textarea>
           </label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Data in Amazon S3</legend>
+          <label class="check">
+            <input name="s3Enabled" type="checkbox" />
+            <span>Copy input files from S3 and upload the results when the job ends</span>
+          </label>
+          <div id="s3-details" hidden>
+            <label class="field">
+              <span>Copy in from <small>(a file, or a folder ending in /)</small></span>
+              <input name="s3Input" type="text" autocomplete="off" spellcheck="false" placeholder="s3://my-bucket/data/" />
+            </label>
+            <div class="grid-2">
+              <label class="field">
+                <span>Results folder on the node</span>
+                <input name="s3Results" type="text" autocomplete="off" spellcheck="false" placeholder="results" />
+              </label>
+              <label class="field">
+                <span>Upload results to</span>
+                <input name="s3Output" type="text" autocomplete="off" spellcheck="false" placeholder="s3://my-bucket/results/" />
+              </label>
+            </div>
+            <p class="hint">
+              Save your output in <code>"$RESULTS_DIR"</code>. For a job array that is a separate folder for each task.
+              Each job uploads to its own S3 folder named after the job ID, and a failed copy stops the job. The nodes
+              need the AWS CLI and permission to use the bucket. On AWS clusters that comes from the instance role, so no
+              keys go in the script.
+            </p>
+          </div>
         </fieldset>
 
         <fieldset>
