@@ -1,6 +1,7 @@
 import type { JobForm, ScriptLine } from './types';
 import { explain } from './explain';
 import { toMinutes } from './time';
+import { s3After, s3Before } from './s3';
 
 /**
  * PBS Pro and LSF versions of the same job. The form is the same, and these
@@ -10,6 +11,7 @@ import { toMinutes } from './time';
 
 const SLURM_TO_PBS: Record<string, string> = {
   SLURM_ARRAY_TASK_ID: 'PBS_ARRAY_INDEX',
+  SLURM_ARRAY_JOB_ID: 'PBS_ARRAY_ID',
   SLURM_JOB_ID: 'PBS_JOBID',
   SLURM_JOBID: 'PBS_JOBID',
   SLURM_SUBMIT_DIR: 'PBS_O_WORKDIR',
@@ -18,6 +20,7 @@ const SLURM_TO_PBS: Record<string, string> = {
 
 const SLURM_TO_LSF: Record<string, string> = {
   SLURM_ARRAY_TASK_ID: 'LSB_JOBINDEX',
+  SLURM_ARRAY_JOB_ID: 'LSB_JOBID',
   SLURM_JOB_ID: 'LSB_JOBID',
   SLURM_JOBID: 'LSB_JOBID',
   SLURM_SUBMIT_DIR: 'LS_SUBCWD',
@@ -90,10 +93,22 @@ function body(form: JobForm, lines: ScriptLine[], push: Push, vars: (t: string) 
   }
   if (form.cpusPerTask > 1) push(`export OMP_NUM_THREADS=${Math.floor(form.cpusPerTask)}`, 'omp');
 
+  const before = s3Before(form);
+  if (before.length) {
+    lines.push({ text: '', kind: 'blank' });
+    for (const l of before) push(vars(l.text).text, l.key);
+  }
+
   const cmds = form.command.replace(/\r\n?/g, '\n').split('\n').map((l) => l.replace(/\s+$/, ''));
   while (cmds.length && !cmds[cmds.length - 1]) cmds.pop();
   while (cmds.length && !cmds[0]) cmds.shift();
-  if (!cmds.length) return;
+  const after = s3After(form);
+  const upload = () => {
+    if (!after.length) return;
+    lines.push({ text: '', kind: 'blank' });
+    for (const l of after) push(vars(l.text).text, l.key);
+  };
+  if (!cmds.length) return upload();
   lines.push({ text: '', kind: 'blank' });
   let explained = false;
   for (const raw of cmds) {
@@ -104,6 +119,7 @@ function body(form: JobForm, lines: ScriptLine[], push: Push, vars: (t: string) 
       explained = true;
     } else push(text);
   }
+  upload();
 }
 
 export function pbsLines(form: JobForm): ScriptLine[] {

@@ -11,6 +11,8 @@ It runs fully in the browser. Nothing you type is sent anywhere, and nothing is 
 - An option to write the explanations into the script as comments.
 - Copy, download as `job.sh`, and a share link that keeps the settings in the URL.
 - Presets for any Slurm cluster, Boise State's Borah, Idaho C3+3's Lemhi (which replaced Falcon in December 2025) and NERSC Perlmutter. On Perlmutter the page writes QOS and constraint lines in place of a partition.
+- Presets for AWS ParallelCluster and AWS Parallel Computing Service (PCS). Both run Slurm, so the scripts stay the same. An instance type field writes `--constraint` to pick the EC2 machine, and the explanations cover nodes that start on demand, memory limits on ParallelCluster and what PCS needs for features.
+- S3 copying for any cluster: copy a file or folder in from S3 before the command, then upload a results folder to its own job-ID folder after it. The job still ends with the command's exit code, so a failed run shows as failed. The page flags AWS keys written into a script.
 - PBS Pro and IBM LSF output from the same form, with Slurm variables in the command swapped for the matching ones.
 - **Explain my script**: paste a Slurm script to get every line explained, the same checks as the form, and checks only a hand-written script needs. It catches #SBATCH lines after the first command, `# SBATCH` typos, `--mem=4` with no unit, `--time=2:00` meant as 2 hours, two memory options at once, options set twice, Windows line breaks and a missing shebang. One button loads the script into the form.
 - Checks for the mistakes that cost new users a day in the queue:
@@ -66,6 +68,7 @@ The Borah preset comes from the Boise State Research Computing docs, checked on 
 - [ ] Submit one small generated script on Borah to confirm it runs.
 - [ ] Lemhi: the docs give no GPU type names for `--gres`, so the preset asks for any GPU. Check `sinfo -o "%P %G"` and confirm whether an account is needed.
 - [ ] NERSC: submit one small script on Perlmutter. The page uses `--gres=gpu:N`, and NERSC's own examples often use `--gpus-per-node`, so confirm both work.
+- [ ] AWS: submit one ParallelCluster script and one PCS script with S3 copying on. Queue names and instance types differ for every cluster, so the AWS presets check less than the university ones.
 - [ ] PBS Pro and LSF scripts follow the vendor docs but have not run on a real PBS or LSF cluster. Sites differ, above all in how LSF counts memory (per slot or per job).
 
 ## License

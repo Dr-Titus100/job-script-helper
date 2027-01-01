@@ -3,12 +3,15 @@ import generic from '../presets/generic.json';
 import borah from '../presets/borah.json';
 import lemhi from '../presets/lemhi.json';
 import nersc from '../presets/nersc.json';
+import awsParallelCluster from '../presets/aws-parallelcluster.json';
+import awsPcs from '../presets/aws-pcs.json';
 
 /**
  * Every cluster preset the page offers. To add a cluster, put a JSON file
  * in src/presets/ and add it to this list. CONTRIBUTING.md has the steps.
  */
-export const PRESETS: Preset[] = [generic as Preset, borah as Preset, lemhi as Preset, nersc as Preset];
+export const PRESETS: Preset[] = [generic as Preset, borah as Preset, lemhi as Preset, nersc as Preset,
+  awsParallelCluster as Preset, awsPcs as Preset];
 
 export function getPreset(id: string): Preset {
   return PRESETS.find((p) => p.id === id) ?? PRESETS[0];
@@ -39,6 +42,7 @@ export function defaultForm(presetId = 'borah'): JobForm {
     memGB: 4,
     gpus: 0,
     gpuType: '',
+    instanceType: '',
     days: 0,
     hours: 1,
     minutes: 0,
@@ -53,6 +57,10 @@ export function defaultForm(presetId = 'borah'): JobForm {
     condaEnv: '',
     command: 'python my_script.py',
     extraDirectives: '',
+    s3Enabled: false,
+    s3Input: '',
+    s3Output: '',
+    s3Results: 'results',
     commentLines: false,
   };
 }

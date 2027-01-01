@@ -167,3 +167,30 @@ test('loading a script keeps options the form has no field for', async ({ page }
   await expect(script).toContainText('#SBATCH --dependency=afterok:123');
   await expect(page.locator('[name=command]')).toHaveValue('module purge\nmodule load python\npython run.py');
 });
+
+test('AWS ParallelCluster with S3 copying', async ({ page }) => {
+  await expect(page.locator('#instance-field')).toBeHidden();
+  await page.selectOption('#cluster', 'aws-parallelcluster');
+  await expect(page.locator('#instance-field')).toBeVisible();
+  await page.fill('#partition-text', 'compute');
+  await page.fill('[name=instanceType]', 'c6i.8xlarge');
+  const script = page.locator('#script');
+  await expect(script).toContainText('#SBATCH --constraint=c6i.8xlarge');
+
+  await expect(page.locator('#s3-details')).toBeHidden();
+  await page.check('[name=s3Enabled]');
+  await expect(page.locator('#s3-details')).toBeVisible();
+  await expect(page.locator('#warnings [data-id="s3-empty"]')).toBeVisible();
+  await page.fill('[name=s3Input]', 's3://my-lab-data/inputs/');
+  await page.fill('[name=s3Output]', 's3://my-lab-data/results/');
+  await page.fill('[name=command]', 'python run.py --out results/');
+  await expect(script).toContainText('aws s3 sync "s3://my-lab-data/inputs/" "inputs/"');
+  await expect(script).toContainText('aws s3 sync "results/" "s3://my-lab-data/results/job-$SLURM_JOB_ID/"');
+  await expect(script).toContainText('exit $status');
+  await page.locator('#script .line', { hasText: 'status=$?' }).click();
+  await expect(page.locator('#explain')).toContainText('exit code');
+
+  await page.selectOption('#format', 'lsf');
+  await expect(page.locator('#instance-field')).toBeHidden();
+  await expect(script).toContainText('job-$LSB_JOBID/');
+});

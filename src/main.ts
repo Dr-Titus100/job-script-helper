@@ -54,6 +54,7 @@ function fillPartitionControl(): void {
     partitionSelect.value = form.partition;
   } else {
     partitionText.value = form.partition;
+    partitionText.placeholder = preset.aws ? 'queue name from sinfo, or empty for the default' : 'such as compute or gpu';
   }
 }
 
@@ -89,8 +90,8 @@ function fillForm(): void {
     if (el) el.value = String(form[name]);
   };
   (['jobName', 'account', 'nodes', 'ntasks', 'cpusPerTask', 'memGB', 'memMode', 'gpus', 'days', 'hours', 'minutes',
-    'arraySpec', 'output', 'error', 'mailUser', 'modules', 'condaEnv', 'command', 'extraDirectives'] as (keyof JobForm)[]).forEach(setValue);
-  (['exclusive', 'arrayEnabled', 'commentLines'] as const).forEach((name) => {
+    'arraySpec', 'output', 'error', 'mailUser', 'modules', 'condaEnv', 'command', 'extraDirectives', 'instanceType', 's3Input', 's3Output', 's3Results'] as (keyof JobForm)[]).forEach(setValue);
+  (['exclusive', 'arrayEnabled', 'commentLines', 's3Enabled'] as const).forEach((name) => {
     const el = document.querySelector(`[name="${name}"]`) as HTMLInputElement;
     el.checked = form[name];
   });
@@ -146,6 +147,11 @@ function readForm(): JobForm {
     condaEnv: text('condaEnv'),
     command: text('command'),
     extraDirectives: text('extraDirectives'),
+    instanceType: text('instanceType'),
+    s3Enabled: checked('s3Enabled'),
+    s3Input: text('s3Input'),
+    s3Output: text('s3Output'),
+    s3Results: text('s3Results'),
     commentLines: checked('commentLines'),
   };
 }
@@ -232,6 +238,8 @@ function renderFormatInfo(): void {
 function updateOutputPlaceholder(): void {
   $<HTMLInputElement>('#output-input').placeholder = SCHEDULER[form.format].out[form.arrayEnabled ? 1 : 0];
   $<HTMLElement>('#array-details').hidden = !form.arrayEnabled;
+  $<HTMLElement>('#s3-details').hidden = !form.s3Enabled;
+  $<HTMLElement>('#instance-field').hidden = form.format !== 'slurm' || !getPreset(form.cluster).aws;
 }
 
 function el(tag: string, attrs: Record<string, string> = {}, text?: string): HTMLElement {

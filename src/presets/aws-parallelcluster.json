@@ -1,0 +1,15 @@
+{
+  "id": "aws-parallelcluster",
+  "name": "AWS ParallelCluster",
+  "aws": "parallelcluster",
+  "checked": "2027-01-01",
+  "sources": [
+    "https://docs.aws.amazon.com/parallelcluster/latest/ug/multiple-queue-mode-slurm-user-guide-v3.html",
+    "https://docs.aws.amazon.com/parallelcluster/latest/ug/slurm-mem-based-scheduling-v3.html"
+  ],
+  "defaultPartition": "",
+  "accountRequired": false,
+  "moduleHints": [],
+  "notes": "Queue names and instance types come from your cluster's setup, so type them in. Run sinfo to see the queues. The default queue has a * after its name. Nodes shown as idle~ are switched off and start as EC2 instances when a job needs them, which takes a few minutes. ParallelCluster tags each node with its instance type, so the instance type field picks the machine. Memory limits only hold if the cluster admin turned on memory-based scheduling.",
+  "partitions": []
+}

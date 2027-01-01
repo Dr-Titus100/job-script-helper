@@ -1,6 +1,7 @@
 import type { JobForm, MailType, ScriptLine, Severity, Warning } from './types';
 import { defaultForm, getPreset } from './presets';
 import { validate } from './validate';
+import { s3After, s3Before } from './s3';
 import { describeMinutes, parseSlurmTime } from './time';
 import { DIRECTIVES, formatOption, parseMemMB, parseOptions, parseTimeValue } from './options';
 
@@ -40,6 +41,13 @@ const COMMANDS: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^(?:mpirun|mpiexec)\b/, () => 'Starts the program as MPI processes across the job\'s tasks.'],
   [/^cd\s*$/, () => 'Moves to your home folder.'],
   [/^cd\s+(.+)$/, (m) => `Moves to the folder ${m[1]}.`],
+  [/^aws\s+s3\s+sync\s+"?(s3:\/\/\S+?)"?\s+"?([^"\s]+)"?$/, (m) => `Copies the S3 folder ${m[1]} into ${m[2]}. sync skips files that are already there and unchanged.`],
+  [/^aws\s+s3\s+sync\s+"?([^"\s]+)"?\s+"?(s3:\/\/[^"\s]+)"?$/, (m) => `Uploads ${m[1]} to ${m[2]}. sync skips files that S3 already has.`],
+  [/^aws\s+s3\s+cp\s+"?(s3:\/\/\S+?)"?\s/, (m) => `Copies ${m[1]} from S3 into the job.`],
+  [/^aws\s+s3\s+cp\s/, () => 'Copies files to S3.'],
+  [/^aws\s+s3\b/, () => 'Works with files in Amazon S3.'],
+  [/^status=\$\?$/, () => 'Saves the exit code of the command before it, so the script can report it later.'],
+  [/^exit\s+"?\$status"?$/, () => 'Ends the job with the saved exit code, so a failed run still shows as failed.'],
   [/^mkdir\b/, () => 'Creates a folder.'],
   [/^(?:cp|rsync)\b/, () => 'Copies files.'],
   [/^mv\b/, () => 'Moves or renames files.'],
@@ -275,6 +283,10 @@ function toForm(opts: Map<string, string>, presetId: string, modules: string[], 
   if (!opts.has('ntasks')) handled.add('ntasks-per-node');
   if (match && match.qos === qos) handled.add('qos');
   if (match && match.constraint === constraint) handled.add('constraint');
+  else if (preset.aws && constraint && /^[a-z][a-z0-9-]*\.[a-z0-9-]+$/.test(constraint)) {
+    form.instanceType = constraint;
+    handled.add('constraint');
+  }
   if (gres) handled.add('gres');
   else if (form.gpus > 0) handled.add(opts.has('gpus-per-node') ? 'gpus-per-node' : 'gpus');
   if (form.exclusive) handled.add('exclusive');
@@ -284,8 +296,10 @@ function toForm(opts: Map<string, string>, presetId: string, modules: string[], 
     .map(([name, value]) => formatOption(name, value))
     .join('\n');
 
-  // Setup lines move into their own fields only when the generated script runs them in the same order.
   const isComment = (c: string) => c.trim().startsWith('#');
+  commands = takeS3(form, commands, isComment);
+
+  // Setup lines move into their own fields only when the generated script runs them in the same order.
   const isModule = (c: string) => /^\s*module\s+(load|add)\b/.test(c);
   const isConda = (c: string) =>
     /^\s*(eval\s+"\$\((conda|mamba|micromamba)\s+shell|(conda|mamba|micromamba)\s+activate|(source|\.)\s+(\S*\/)?activate\s+\S)/.test(c);
@@ -311,4 +325,47 @@ function toForm(opts: Map<string, string>, presetId: string, modules: string[], 
     .filter((c) => !safe || (!isModule(c) && !isConda(c)))
     .join('\n');
   return form;
+}
+
+/**
+ * Finds the S3 lines this page writes and moves them into the S3 fields.
+ * They move only when the page would write back exactly the same lines in
+ * the same places, so a hand-written copy step stays in the command.
+ */
+function takeS3(form: JobForm, commands: string[], isComment: (c: string) => boolean): string[] {
+  const real = commands.map((c, i) => ({ c: c.trim(), i })).filter((x) => !isComment(x.c));
+  const setup = (c: string) =>
+    /^module\s+(load|add)\b|^(eval\s+"\$\((conda|mamba|micromamba)\s+shell|(conda|mamba|micromamba)\s+activate|(source|\.)\s+\S*activate\s)|^export\s+OMP_NUM_THREADS=|^echo\s+"(Job \$SLURM_JOB_ID started|Array task )/.test(c);
+  const start = real.findIndex((x) => !setup(x.c));
+  if (start === -1) return commands;
+  const rest = real.slice(start);
+  const cand: JobForm = { ...form, s3Enabled: true, s3Input: '', s3Output: '', s3Results: 'results' };
+  let i = 0;
+  const inDir = /^aws s3 sync "(s3:\/\/[^"]+\/)" "[^"]+\/"$/.exec(rest[0]?.c ?? '');
+  const inFile = /^aws s3 cp "(s3:\/\/[^"]+)" \.$/.exec(rest[0]?.c ?? '');
+  if (inDir || inFile) {
+    cand.s3Input = (inDir ?? inFile)![1];
+    i = 1;
+  }
+  const n = rest.length;
+  const out =
+    n - i >= 3 && rest[n - 3].c === 'status=$?' && rest[n - 1].c === 'exit $status'
+      ? /^aws s3 sync "([^"]+)\/" "(s3:\/\/.+?)\/job-\$SLURM_(?:JOB_ID|ARRAY_JOB_ID\/task-\$SLURM_ARRAY_TASK_ID)\/"$/.exec(rest[n - 2].c)
+      : null;
+  if (out) {
+    cand.s3Results = out[1];
+    cand.s3Output = `${out[2]}/`;
+  }
+  if (!cand.s3Input && !cand.s3Output) return commands;
+  const before = s3Before(cand).map((l) => l.text);
+  const after = s3After(cand).map((l) => l.text);
+  const foundBefore = rest.slice(0, before.length).map((x) => x.c);
+  const foundAfter = after.length ? rest.slice(n - 3).map((x) => x.c) : [];
+  if (before.join('\n') !== foundBefore.join('\n') || after.join('\n') !== foundAfter.join('\n')) return commands;
+  const drop = new Set([...rest.slice(0, before.length), ...(after.length ? rest.slice(n - 3) : [])].map((x) => x.i));
+  form.s3Enabled = true;
+  form.s3Input = cand.s3Input;
+  form.s3Output = cand.s3Output;
+  form.s3Results = cand.s3Results;
+  return commands.filter((_, k) => !drop.has(k));
 }

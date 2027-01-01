@@ -199,3 +199,38 @@ describe('other Slurm options', () => {
   });
 });
 
+
+describe('AWS clusters and S3', () => {
+  const ids = (f: Partial<JobForm>, preset = 'aws-parallelcluster') =>
+    validate({ ...defaultForm(preset), ...f }, getPreset(preset)).map((w) => w.id);
+
+  it('accepts the reference AWS cases without errors', () => {
+    for (const name of ['pcluster-s3', 'pcs-gpu-array', 'pbs-s3-array']) {
+      const form = CASES[name];
+      const errors = validate(form, getPreset(form.cluster)).filter((w) => w.severity === 'error');
+      expect(errors, name).toEqual([]);
+    }
+  });
+  it('checks the instance type', () => {
+    expect(ids({ instanceType: 'C6i Large' })).toContain('instance-type-format');
+    expect(ids({ instanceType: 'hpc7a.96xlarge' })).not.toContain('instance-type-format');
+    expect(ids({ instanceType: 'c6i.large' }, 'aws-pcs')).toContain('pcs-features');
+    expect(ids({ instanceType: 'c6i.large' })).not.toContain('pcs-features');
+  });
+  it('warns about memory per CPU on ParallelCluster only', () => {
+    expect(ids({ memMode: 'per-cpu', memGB: 2 })).toContain('pcluster-mem-per-cpu');
+    expect(ids({ memMode: 'per-cpu', memGB: 2 }, 'aws-pcs')).not.toContain('pcluster-mem-per-cpu');
+  });
+  it('checks S3 paths', () => {
+    expect(ids({ s3Enabled: true })).toContain('s3-empty');
+    expect(ids({ s3Enabled: true, s3Input: 'my-bucket/data' })).toContain('s3-input-url');
+    expect(ids({ s3Enabled: true, s3Output: 'https://bucket' })).toContain('s3-output-url');
+    expect(ids({ s3Enabled: true, s3Output: 's3://bucket/out/', command: 'python a.py' })).toContain('s3-results-unused');
+    expect(ids({ s3Enabled: true, s3Output: 's3://bucket/out/', command: 'python a.py --out results/' })).not.toContain('s3-results-unused');
+    expect(ids({ s3Enabled: false, s3Input: 'nonsense' })).not.toContain('s3-input-url');
+  });
+  it('flags AWS keys in the script on any cluster', () => {
+    expect(ids({ command: 'export AWS_SECRET_ACCESS_KEY=abc\npython a.py' }, 'borah')).toContain('aws-keys-in-script');
+    expect(ids({ command: 'aws configure set aws_access_key_id AKIAABCDEFGHIJKLMNOP' }, 'generic')).toContain('aws-keys-in-script');
+  });
+});

@@ -4,6 +4,7 @@ import { getPartition, getPreset } from './presets';
 import { lsfLines, pbsLines } from './formats';
 import { formatSlurmTime, toMinutes } from './time';
 import { explainOptionLine } from './options';
+import { s3After, s3Before } from './s3';
 
 /** Memory as Slurm writes it: whole gigabytes as G, anything else in M. */
 export function formatMem(gb: number): string {
@@ -70,6 +71,7 @@ export function generateLines(form: JobForm): ScriptLine[] {
   if (slurmPartition) directive('partition', 'partition', slurmPartition);
   if (known?.qos) directive('qos', 'qos', known.qos);
   if (known?.constraint) directive('constraint', 'constraint', known.constraint);
+  if (getPreset(form.cluster).aws && form.instanceType.trim()) directive('aws-instance', 'constraint', form.instanceType.trim());
   directive('nodes', 'nodes', form.nodes);
   directive('ntasks', 'ntasks', form.ntasks);
   directive('cpus-per-task', 'cpus-per-task', form.cpusPerTask);
@@ -106,6 +108,12 @@ export function generateLines(form: JobForm): ScriptLine[] {
   }
   if (form.cpusPerTask > 1) command('export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK', 'omp');
 
+  const before = s3Before(form);
+  if (before.length) {
+    lines.push({ text: '', kind: 'blank' });
+    for (const l of before) command(l.text, l.key);
+  }
+
   const cmds = commandLines(form.command);
   if (cmds.length) {
     lines.push({ text: '', kind: 'blank' });
@@ -120,6 +128,12 @@ export function generateLines(form: JobForm): ScriptLine[] {
         command(text);
       }
     }
+  }
+
+  const after = s3After(form);
+  if (after.length) {
+    lines.push({ text: '', kind: 'blank' });
+    for (const l of after) command(l.text, l.key);
   }
 
   return form.commentLines ? withComments(lines) : lines;

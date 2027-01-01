@@ -1,0 +1,15 @@
+{
+  "id": "aws-pcs",
+  "name": "AWS Parallel Computing Service (PCS)",
+  "aws": "pcs",
+  "checked": "2027-01-01",
+  "sources": [
+    "https://docs.aws.amazon.com/pcs/latest/userguide/slurm-custom-settings-cng.html",
+    "https://docs.aws.amazon.com/parallelcluster/latest/ug/multiple-queue-mode-slurm-user-guide-v3.html"
+  ],
+  "defaultPartition": "",
+  "accountRequired": false,
+  "moduleHints": [],
+  "notes": "AWS runs the Slurm controller for you, and each queue sends jobs to one or more compute node groups. Type the queue name. Run sinfo to see them. Nodes start when a job needs them, so the first job can wait a few minutes. An instance type only works as a constraint if your admin added it as a feature on the compute node group. Run sinfo -o \"%P %f\" to see the features.",
+  "partitions": []
+}
