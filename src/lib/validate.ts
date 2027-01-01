@@ -90,6 +90,9 @@ export function validate(form: JobForm, preset: Preset): Warning[] {
   if (partition?.coresPerNode && coresPerNodeNeeded > partition.coresPerNode) {
     add('cores-over-node', 'error', `This asks for ${coresPerNodeNeeded} cores on one node, but nodes in ${pl} have ${partition.coresPerNode} at most. Use fewer CPUs per task, or spread the tasks over more nodes.`, 'cpusPerTask');
   }
+  if (partition?.minNodes && nodes > 0 && nodes < partition.minNodes) {
+    add('nodes-under-min', 'error', `${pl} takes jobs of ${partition.minNodes} nodes or more, and you asked for ${nodes}. Pick a queue meant for smaller jobs.`, 'nodes');
+  }
   if (partition && partition.maxNodesPerUser !== null && nodes > partition.maxNodesPerUser) {
     add('nodes-over-limit', 'error', `${pl} lets one user hold ${partition.maxNodesPerUser} ${partition.maxNodesPerUser === 1 ? 'node' : 'nodes'} at most, and you asked for ${nodes}.`, 'nodes');
   }
@@ -121,7 +124,10 @@ export function validate(form: JobForm, preset: Preset): Warning[] {
     const hint = gpuParts.length ? ` GPU choices include ${gpuParts.slice(0, 3).join(', ')}.` : '';
     add('gpu-on-cpu-partition', 'error', `You asked for a GPU, but ${pl} has no GPUs.${hint}`, 'gpus');
   }
-  if (partition && partition.kind === 'gpu' && gpus === 0) {
+  const wholeNodes = form.format === 'pbs' && preset.scheduler === 'pbs' && preset.pbs?.wholeNodes;
+  if (wholeNodes) {
+    add('pbs-whole-nodes', 'note', `${preset.name} gives every job whole nodes with all their cores, memory and GPUs, so the script asks only for the node count. The CPU, memory and GPU fields are used only for the checks and for OMP_NUM_THREADS.`, 'nodes');
+  } else if (partition && partition.kind === 'gpu' && gpus === 0) {
     add('gpu-partition-no-gpu', 'warning', `${pl} is a GPU partition, but you asked for no GPU. Ask for at least one, or use a CPU partition so GPU users are not kept waiting.`, 'gpus');
   }
   if (partition && partition.gpusPerNode > 0 && gpus > partition.gpusPerNode) {
@@ -134,7 +140,9 @@ export function validate(form: JobForm, preset: Preset): Warning[] {
       add('gpu-type-not-needed', 'note', `${pl} has one GPU type, so you can leave the type empty.`, 'gpuType');
     }
   }
-  if (partition && gpus > 0 && partition.gpuTypes.length > 1 && !gpuType) {
+  if (partition && gpus > 0 && partition.gpuTypeRequired && !gpuType) {
+    add('gpu-type-required', 'error', `${pl} needs a GPU type. Pick one of ${partition.gpuTypes.join(', ')}.`, 'gpuType');
+  } else if (partition && gpus > 0 && partition.gpuTypes.length > 1 && !gpuType) {
     add('gpu-type-mixed', 'note', `${pl} mixes GPU types (${partition.gpuTypes.join(', ')}). Pick a type if your code needs a certain one.`, 'gpuType');
   }
 
@@ -146,6 +154,12 @@ export function validate(form: JobForm, preset: Preset): Warning[] {
   const maxMinutes = partition ? parseSlurmTime(partition.maxTime) : null;
   if (partition && maxMinutes !== null && minutes > maxMinutes) {
     add('time-over-limit', 'error', `${pl} allows ${describeMinutes(maxMinutes)} at most, and you asked for ${describeMinutes(minutes)}. Slurm will not start this job.`, 'days');
+  }
+  const bin = partition?.nodeTimeLimits?.find((b) => Math.max(1, Math.floor(form.nodes)) <= b.maxNodes);
+  const binMinutes = bin ? parseSlurmTime(bin.maxTime) : null;
+  if (partition && binMinutes !== null && minutes > binMinutes && (maxMinutes === null || minutes <= maxMinutes)) {
+    const n = Math.max(1, Math.floor(form.nodes));
+    add('time-over-size-limit', 'error', `In ${pl}, jobs of ${n === 1 ? '1 node' : `${n} nodes`} may run ${describeMinutes(binMinutes)} at most, and you asked for ${describeMinutes(minutes)}. Larger jobs get longer limits. ${describeLimits(partition.nodeTimeLimits!)}`, 'days');
   }
   const minMinutes = partition?.minTime ? parseSlurmTime(partition.minTime) : null;
   if (partition && minMinutes !== null && minutes > 0 && minutes < minMinutes) {
@@ -314,4 +328,11 @@ export function validate(form: JobForm, preset: Preset): Warning[] {
 
 function round(n: number): number {
   return Math.round(n * 10) / 10;
+}
+
+/** Reads out size-based time limits, such as "Up to 91 nodes: 2 hours. Up to 183 nodes: 6 hours." */
+function describeLimits(limits: { maxNodes: number; maxTime: string }[]): string {
+  return limits
+    .map((b) => `Up to ${b.maxNodes.toLocaleString('en-US')} nodes: ${describeMinutes(parseSlurmTime(b.maxTime) ?? 0)}.`)
+    .join(' ');
 }

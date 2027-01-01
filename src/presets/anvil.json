@@ -1,0 +1,118 @@
+{
+  "id": "anvil",
+  "name": "Anvil (Purdue, NSF ACCESS)",
+  "checked": "2027-01-01",
+  "sources": [
+    "https://docs.rcac.purdue.edu/userguides/anvil/jobs",
+    "https://www.rcac.purdue.edu/knowledge/anvil/run/partitions"
+  ],
+  "reportUrl": "https://github.com/Dr-Titus100/slurm-script-helper/issues/new?title=Anvil%20preset%20is%20out%20of%20date",
+  "defaultPartition": "shared",
+  "accountRequired": true,
+  "moduleHints": [
+    "modtree/gpu",
+    "gcc",
+    "openmpi"
+  ],
+  "notes": "Every job must name an allocation with the account field. Run mybalance to see yours. CPU, GPU and AI credits are separate, so charge GPU jobs to an account that has GPU credits. GPU software only shows up after module load modtree/gpu.",
+  "partitions": [
+    {
+      "name": "shared",
+      "kind": "cpu",
+      "coresPerNode": 128,
+      "memPerNodeGB": 257,
+      "gpusPerNode": 0,
+      "gpuTypes": [],
+      "maxNodesPerUser": 1,
+      "maxTime": "4-00:00:00",
+      "preemptable": false,
+      "notes": "The default. For jobs on one node that share it with others. You pay only for the cores and memory you ask for. Each node has 128 cores and about 257 GB."
+    },
+    {
+      "name": "wholenode",
+      "kind": "cpu",
+      "coresPerNode": 128,
+      "memPerNodeGB": 257,
+      "gpusPerNode": 0,
+      "gpuTypes": [],
+      "maxNodesPerUser": 16,
+      "maxTime": "4-00:00:00",
+      "preemptable": false,
+      "notes": "For jobs that use whole nodes, up to 16 of them. Each node is charged for all 128 cores, even if you use fewer, so send small jobs to shared."
+    },
+    {
+      "name": "wide",
+      "kind": "cpu",
+      "coresPerNode": 128,
+      "memPerNodeGB": 257,
+      "gpusPerNode": 0,
+      "gpuTypes": [],
+      "maxNodesPerUser": 56,
+      "maxTime": "12:00:00",
+      "preemptable": false,
+      "notes": "For large jobs of up to 56 whole nodes and 12 hours. Each node is charged for all 128 cores."
+    },
+    {
+      "name": "debug",
+      "kind": "cpu",
+      "coresPerNode": 128,
+      "memPerNodeGB": 257,
+      "gpusPerNode": 0,
+      "gpuTypes": [],
+      "maxNodesPerUser": 2,
+      "maxTime": "02:00:00",
+      "preemptable": false,
+      "notes": "For tests of up to 2 nodes and 2 hours. You can have one debug job running at a time."
+    },
+    {
+      "name": "highmem",
+      "kind": "cpu",
+      "coresPerNode": 128,
+      "memPerNodeGB": 1031,
+      "gpusPerNode": 0,
+      "gpuTypes": [],
+      "maxNodesPerUser": 1,
+      "maxTime": "2-00:00:00",
+      "preemptable": false,
+      "notes": "For jobs that need more memory than a regular node has. Each node has about 1 TB. Every core here is charged 4 times the usual rate, so only use it when you need the memory."
+    },
+    {
+      "name": "gpu",
+      "label": "gpu (A100)",
+      "kind": "gpu",
+      "coresPerNode": 128,
+      "memPerNodeGB": 515,
+      "gpusPerNode": 4,
+      "gpuTypes": [],
+      "maxNodesPerUser": 3,
+      "maxTime": "2-00:00:00",
+      "preemptable": false,
+      "notes": "Each node has 4 A100 GPUs with 40 GB each, 128 cores and about 515 GB. One user can use 12 GPUs at a time across gpu and ai. Needs an account with GPU credits."
+    },
+    {
+      "name": "gpu-debug",
+      "kind": "gpu",
+      "coresPerNode": 128,
+      "memPerNodeGB": 515,
+      "gpusPerNode": 2,
+      "gpuTypes": [],
+      "maxNodesPerUser": 1,
+      "maxTime": "00:30:00",
+      "preemptable": false,
+      "notes": "For GPU tests of up to 2 GPUs and 30 minutes. You can have one job running at a time."
+    },
+    {
+      "name": "ai",
+      "label": "ai (H100)",
+      "kind": "gpu",
+      "coresPerNode": 96,
+      "memPerNodeGB": null,
+      "gpusPerNode": 4,
+      "gpuTypes": [],
+      "maxNodesPerUser": 3,
+      "maxTime": "2-00:00:00",
+      "preemptable": false,
+      "notes": "Each node has 4 H100 GPUs with 80 GB each. Needs an account with AI credits. One user can use 12 GPUs at a time across gpu and ai."
+    }
+  ]
+}

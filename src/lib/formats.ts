@@ -2,6 +2,7 @@ import type { JobForm, ScriptLine } from './types';
 import { explain } from './explain';
 import { toMinutes } from './time';
 import { s3After, s3Before } from './s3';
+import { getPreset } from './presets';
 
 /**
  * PBS Pro and LSF versions of the same job. The form is the same, and these
@@ -133,15 +134,23 @@ export function pbsLines(form: JobForm): ScriptLine[] {
   if (form.account.trim()) d(`-A ${form.account.trim()}`, 'pbs-account');
   if (form.partition.trim()) d(`-q ${form.partition.trim()}`, 'pbs-queue');
 
-  const chunk = [`select=${s.nodes}`, `ncpus=${s.cpusPerNode}`, `mpiprocs=${s.tasksPerNode}`];
-  if (s.cpusPerTask > 1) chunk.push(`ompthreads=${s.cpusPerTask}`);
-  if (form.memGB > 0) chunk.push(`mem=${pbsMem(s.memPerNodeGB)}`);
-  if (form.gpus > 0) chunk.push(`ngpus=${Math.floor(form.gpus)}`);
-  d(`-l ${chunk.join(':')}`, 'pbs-select');
+  const preset = getPreset(form.cluster);
+  const pbs = preset.scheduler === 'pbs' ? preset.pbs : undefined;
+  if (pbs?.wholeNodes) {
+    d(`-l select=${s.nodes}`, 'pbs-select-whole');
+  } else {
+    const chunk = [`select=${s.nodes}`, `ncpus=${s.cpusPerNode}`, `mpiprocs=${s.tasksPerNode}`];
+    if (s.cpusPerTask > 1) chunk.push(`ompthreads=${s.cpusPerTask}`);
+    if (form.memGB > 0) chunk.push(`mem=${pbsMem(s.memPerNodeGB)}`);
+    if (form.gpus > 0) chunk.push(`ngpus=${Math.floor(form.gpus)}`);
+    d(`-l ${chunk.join(':')}`, 'pbs-select');
+  }
 
   const hours = Math.floor(s.minutes / 60);
   d(`-l walltime=${pad(hours)}:${pad(s.minutes % 60)}:00`, 'pbs-walltime');
-  if (form.exclusive) d('-l place=excl', 'pbs-place');
+  if (pbs?.wholeNodes) d('-l place=scatter', 'pbs-scatter');
+  else if (form.exclusive) d('-l place=excl', 'pbs-place');
+  if (pbs?.filesystems) d(`-l filesystems=${pbs.filesystems}`, 'pbs-filesystems');
   if (form.arrayEnabled && form.arraySpec.trim()) d(`-J ${pbsArray(form.arraySpec)}`, 'pbs-array');
 
   const out = form.output.trim();

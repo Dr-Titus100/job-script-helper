@@ -161,6 +161,11 @@ export const EXPLAIN: Record<string, Explainer> = {
   'pbs-walltime': (f) =>
     `Lets the job run for at most ${describeMinutes(toMinutes(f.days, f.hours, f.minutes))}. PBS writes days as hours, so 2 days is 48:00:00.`,
   'pbs-place': () => 'Reserves whole nodes for this job, so no other job shares them.',
+  'pbs-select-whole': (f) =>
+    `Asks for ${plural(pbsShape(f).nodes, 'node')}. ${getPreset(f.cluster).name} gives every job whole nodes with all their cores, memory and GPUs, so the node count is all PBS needs. Set ranks per node when you start the program, such as mpiexec -n 24 -ppn 12.`,
+  'pbs-scatter': () => 'Puts each chunk on its own node. ALCF recommends this line for every Aurora job.',
+  'pbs-filesystems': (f) =>
+    `Names the file systems the job uses, here ${(getPreset(f.cluster).pbs?.filesystems ?? '').split(':').join(' and ')}. PBS holds the job while any of them is down. Add daos_user_fs if the job reads or writes DAOS.`,
   'pbs-array': () =>
     'Runs this script once for each number in the range. PBS Pro reads one range with an optional step, such as 1-10 or 1-10:2.',
   'pbs-output': () => 'Writes what the job prints to this file. PBS has no %j style patterns, so give a plain name.',

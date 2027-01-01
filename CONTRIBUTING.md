@@ -42,6 +42,7 @@ Each partition has:
 | `memPerNodeGB` | Memory in GB on the largest node, or `null` if unknown |
 | `gpusPerNode` | GPUs on the node with the most, `0` for CPU partitions |
 | `gpuTypes` | GPU type names for `--gres=gpu:TYPE:N` when the partition mixes types, otherwise `[]` |
+| `gpuTypeRequired` | Optional. `true` when jobs must name a GPU type, as on Bridges-2 |
 | `maxNodesPerUser` | Most nodes one user may hold, or `null` for no limit |
 | `maxTime` | Longest time limit, as `D-HH:MM:SS` |
 | `preemptable` | `true` if jobs here can be stopped and requeued |

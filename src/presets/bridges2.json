@@ -1,0 +1,106 @@
+{
+  "id": "bridges2",
+  "name": "Bridges-2 (PSC, NSF ACCESS)",
+  "checked": "2027-01-01",
+  "sources": [
+    "https://www.psc.edu/resources/bridges-2/user-guide/"
+  ],
+  "reportUrl": "https://github.com/Dr-Titus100/slurm-script-helper/issues/new?title=Bridges-2%20preset%20is%20out%20of%20date",
+  "defaultPartition": "RM-shared",
+  "defaultTime": "0-01:00:00",
+  "accountRequired": false,
+  "moduleHints": [
+    "anaconda3",
+    "openmpi",
+    "cuda"
+  ],
+  "notes": "Jobs are charged to your default allocation. Name another one in the account field if you have more than one. Run projects to see them. Jobs get 1 hour unless they ask for more.",
+  "partitions": [
+    {
+      "name": "RM-shared",
+      "kind": "cpu",
+      "coresPerNode": 64,
+      "memPerNodeGB": 128,
+      "gpusPerNode": 0,
+      "gpuTypes": [],
+      "maxNodesPerUser": 1,
+      "maxTime": "3-00:00:00",
+      "preemptable": false,
+      "notes": "For jobs of up to 64 cores on one node, shared with others. You pay only for the cores you ask for, and each core comes with about 2 GB."
+    },
+    {
+      "name": "RM",
+      "kind": "cpu",
+      "coresPerNode": 128,
+      "memPerNodeGB": 256,
+      "gpusPerNode": 0,
+      "gpuTypes": [],
+      "maxNodesPerUser": 64,
+      "maxTime": "3-00:00:00",
+      "preemptable": false,
+      "notes": "For jobs that use whole nodes, up to 64 of them. Each node has 128 cores and 256 GB, and you are charged for all of it."
+    },
+    {
+      "name": "RM-512",
+      "kind": "cpu",
+      "coresPerNode": 128,
+      "memPerNodeGB": 512,
+      "gpusPerNode": 0,
+      "gpuTypes": [],
+      "maxNodesPerUser": 2,
+      "maxTime": "3-00:00:00",
+      "preemptable": false,
+      "notes": "Whole nodes with 512 GB each, up to 2 of them."
+    },
+    {
+      "name": "EM",
+      "kind": "cpu",
+      "coresPerNode": 96,
+      "memPerNodeGB": 4000,
+      "gpusPerNode": 0,
+      "gpuTypes": [],
+      "maxNodesPerUser": 1,
+      "maxTime": "5-00:00:00",
+      "preemptable": false,
+      "notes": "For jobs that need up to 4 TB on one node. Ask for cores in steps of 24, up to 96, and each 24 cores come with about 1 TB. This partition takes batch jobs only."
+    },
+    {
+      "name": "GPU",
+      "kind": "gpu",
+      "coresPerNode": null,
+      "memPerNodeGB": 2000,
+      "gpusPerNode": 8,
+      "gpuTypes": [
+        "h100-80",
+        "l40s-48",
+        "v100-32",
+        "v100-16"
+      ],
+      "maxNodesPerUser": 8,
+      "maxTime": "2-00:00:00",
+      "preemptable": false,
+      "mixedNodes": true,
+      "gpuTypeRequired": true,
+      "notes": "For jobs that use whole GPU nodes with 8 GPUs each, up to 64 GPUs. You must name the GPU type: h100-80, l40s-48, v100-32 or v100-16."
+    },
+    {
+      "name": "GPU-shared",
+      "kind": "gpu",
+      "coresPerNode": null,
+      "memPerNodeGB": 2000,
+      "gpusPerNode": 4,
+      "gpuTypes": [
+        "h100-80",
+        "l40s-48",
+        "v100-32",
+        "v100-16"
+      ],
+      "maxNodesPerUser": 1,
+      "maxTime": "2-00:00:00",
+      "preemptable": false,
+      "mixedNodes": true,
+      "gpuTypeRequired": true,
+      "notes": "For jobs that use up to 4 GPUs on one node. You must name the GPU type: h100-80, l40s-48, v100-32 or v100-16."
+    }
+  ]
+}

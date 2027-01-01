@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EXPLAIN } from '../../src/lib/explain';
 import { validate } from '../../src/lib/validate';
-import { defaultForm, getPreset } from '../../src/lib/presets';
+import { PRESETS, defaultForm } from '../../src/lib/presets';
 import type { JobForm } from '../../src/lib/types';
 import { CASES } from './cases';
 
@@ -45,6 +45,10 @@ const EXTRA: Partial<JobForm>[] = [
   { command: 'export AWS_SECRET_ACCESS_KEY=abc\npython a.py' },
   { extraDirectives: 'dependency=afterok:1\n--time=5' },
   { format: 'lsf', extraDirectives: '--requeue' },
+  { partition: 'GPU-shared', gpus: 1 },
+  { partition: 'ai', gpus: 1, memGB: 100 },
+  { partition: 'batch', nodes: 1, ntasks: 1, hours: 5 },
+  { partition: 'prod', nodes: 10, ntasks: 10 },
 ];
 
 describe('house style', () => {
@@ -58,7 +62,7 @@ describe('house style', () => {
 
   it('warnings have no em dashes or semicolons', () => {
     const seen = new Set<string>();
-    for (const preset of [getPreset('borah'), getPreset('generic'), getPreset('nersc'), getPreset('lemhi'), getPreset('aws-parallelcluster'), getPreset('aws-pcs')]) {
+    for (const preset of PRESETS) {
       for (const t of [...TRIGGERS, ...EXTRA]) {
         for (const w of validate({ ...defaultForm(preset.id), ...t }, preset)) {
           seen.add(w.id.startsWith('folder-') ? 'folder' : w.id);

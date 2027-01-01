@@ -234,3 +234,71 @@ describe('AWS clusters and S3', () => {
     expect(ids({ command: 'aws configure set aws_access_key_id AKIAABCDEFGHIJKLMNOP' }, 'generic')).toContain('aws-keys-in-script');
   });
 });
+
+describe('NSF ACCESS presets', () => {
+  const on = (id: string, form: Partial<JobForm>) =>
+    validate({ ...defaultForm(id), ...form }, getPreset(id)).map((w) => w.id);
+
+  it('Bridges-2 GPU partitions need a GPU type', () => {
+    expect(on('bridges2', { partition: 'GPU-shared', gpus: 1 })).toContain('gpu-type-required');
+    expect(on('bridges2', { partition: 'GPU-shared', gpus: 1, gpuType: 'l40s-48' })).not.toContain('gpu-type-required');
+    expect(on('bridges2', { partition: 'GPU-shared', gpus: 1, gpuType: 'a100' })).toContain('gpu-type-unknown');
+  });
+
+  it('flags limits from the docs', () => {
+    expect(on('anvil', { partition: 'gpu-debug', gpus: 3 })).toContain('gpus-over-node');
+    expect(on('anvil', { partition: 'debug', hours: 3 })).toContain('time-over-limit');
+    expect(on('expanse', { partition: 'debug', nodes: 3, ntasks: 3 })).toContain('nodes-over-limit');
+    expect(on('delta', { partition: 'cpu', gpus: 1 })).toContain('gpu-on-cpu-partition');
+    expect(on('delta', { partition: 'gpuA40x4-preempt', gpus: 1 })).toContain('preemptable');
+  });
+
+  it('every preset starts on a partition it has', () => {
+    for (const id of ['anvil', 'expanse', 'delta', 'bridges2']) {
+      const p = getPreset(id);
+      expect(p.id).toBe(id);
+      expect(p.partitions.map((x) => x.name)).toContain(p.defaultPartition);
+    }
+  });
+});
+
+describe('Frontier', () => {
+  const on = (form: Partial<JobForm>) =>
+    validate({ ...defaultForm('frontier'), account: 'abc123', ...form }, getPreset('frontier')).map((w) => w.id);
+
+  it('limits time by job size in batch', () => {
+    expect(on({ partition: 'batch', nodes: 1, ntasks: 1, hours: 3 })).toContain('time-over-size-limit');
+    expect(on({ partition: 'batch', nodes: 100, ntasks: 100, hours: 3 })).not.toContain('time-over-size-limit');
+    expect(on({ partition: 'batch', nodes: 100, ntasks: 100, hours: 7 })).toContain('time-over-size-limit');
+    expect(on({ partition: 'batch', nodes: 200, ntasks: 200, hours: 12 })).not.toContain('time-over-size-limit');
+    expect(on({ partition: 'batch', nodes: 200, ntasks: 200, hours: 13 })).toContain('time-over-limit');
+    expect(on({ partition: 'batch', nodes: 200, ntasks: 200, hours: 13 })).not.toContain('time-over-size-limit');
+  });
+
+  it('lets small long jobs use extended', () => {
+    expect(on({ partition: 'extended', nodes: 1, ntasks: 1, hours: 20 })).not.toContain('time-over-size-limit');
+    expect(on({ partition: 'extended', nodes: 1, ntasks: 1, hours: 20 })).not.toContain('time-over-limit');
+  });
+});
+
+describe('Aurora', () => {
+  const on = (form: Partial<JobForm>) =>
+    validate({ ...defaultForm('aurora'), account: 'MyProject', ...form }, getPreset('aurora')).map((w) => w.id);
+
+  it('starts as a PBS form', () => {
+    expect(defaultForm('aurora').format).toBe('pbs');
+  });
+
+  it('keeps small jobs out of prod', () => {
+    expect(on({ partition: 'prod', nodes: 10, ntasks: 10 })).toContain('nodes-under-min');
+    expect(on({ partition: 'prod', nodes: 300, ntasks: 300, hours: 12 })).not.toContain('nodes-under-min');
+    expect(on({ partition: 'prod', nodes: 300, ntasks: 300, hours: 13 })).toContain('time-over-size-limit');
+    expect(on({ partition: 'debug-scaling', nodes: 1 })).toContain('nodes-under-min');
+  });
+
+  it('explains that nodes are whole', () => {
+    const found = on({ partition: 'debug' });
+    expect(found).toContain('pbs-whole-nodes');
+    expect(found).not.toContain('gpu-partition-no-gpu');
+  });
+});

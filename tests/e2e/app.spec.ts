@@ -115,7 +115,8 @@ test('Lemhi preset offers its partitions', async ({ page }) => {
 
 test('PBS and LSF output', async ({ page }) => {
   await page.selectOption('#format', 'pbs');
-  await expect(page.locator('#cluster-field')).toBeHidden();
+  await expect(page.locator('#cluster')).toHaveValue('generic');
+  await expect(page.locator('#cluster option')).toHaveText([/Plain|Generic|Any/i, /Aurora/]);
   await page.fill('#partition-text', 'workq');
   const script = page.locator('#script');
   await expect(script).toContainText('#PBS -q workq');
@@ -124,6 +125,7 @@ test('PBS and LSF output', async ({ page }) => {
   await expect(page.locator('#submit-cmd')).toHaveText('qsub job.sh');
 
   await page.selectOption('#format', 'lsf');
+  await expect(page.locator('#cluster-field')).toBeHidden();
   await expect(script).toContainText('#BSUB -q workq');
   await expect(script).toContainText('#BSUB -W 1:00');
   await expect(page.locator('#submit-cmd')).toHaveText('bsub < job.sh');
@@ -133,6 +135,35 @@ test('PBS and LSF output', async ({ page }) => {
   await page.selectOption('#format', 'slurm');
   await expect(page.locator('#cluster-field')).toBeVisible();
   await expect(script).toContainText('#SBATCH');
+});
+
+test('Aurora writes a PBS script with its required lines', async ({ page }) => {
+  await page.selectOption('#format', 'pbs');
+  await page.selectOption('#cluster', 'aurora');
+  const script = page.locator('#script');
+  await expect(script).toContainText('#PBS -q debug');
+  await expect(script).toContainText('#PBS -l select=1');
+  await expect(script).not.toContainText('ncpus=');
+  await expect(script).toContainText('#PBS -l place=scatter');
+  await expect(script).toContainText('#PBS -l filesystems=home:flare');
+  await page.locator('#script .line', { hasText: 'filesystems=' }).click();
+  await expect(page.locator('#explain')).toContainText('PBS holds the job');
+  await page.selectOption('#partition-select', 'prod');
+  await expect(page.locator('#warnings [data-id="nodes-under-min"]')).toBeVisible();
+
+  await page.selectOption('#format', 'slurm');
+  await expect(page.locator('#cluster')).not.toHaveValue('aurora');
+  await expect(script).toContainText('#SBATCH');
+});
+
+test('Frontier limits time by job size', async ({ page }) => {
+  await page.selectOption('#cluster', 'frontier');
+  await page.fill('[name=account]', 'abc123');
+  await page.fill('[name=hours]', '4');
+  await expect(page.locator('#warnings [data-id="time-over-size-limit"]')).toBeVisible();
+  await page.fill('[name=nodes]', '100');
+  await page.fill('[name=ntasks]', '100');
+  await expect(page.locator('#warnings [data-id="time-over-size-limit"]')).toHaveCount(0);
 });
 
 test('Explain my script finds mistakes and loads into the form', async ({ page }) => {

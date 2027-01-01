@@ -10,6 +10,10 @@ export interface Partition {
   qos?: string;
   /** Node feature to request with --constraint, such as cpu or gpu. */
   constraint?: string;
+  /** Fewest nodes a job here may ask for. Leave out when it is 1. */
+  minNodes?: number;
+  /** Time limits that depend on job size, smallest jobs first. A job of up to maxNodes nodes may run for maxTime. */
+  nodeTimeLimits?: { maxNodes: number; maxTime: string }[];
   /** Shortest time limit the queue accepts, as D-HH:MM:SS. */
   minTime?: string;
   /** Hardware threads per core when Slurm counts each thread as a CPU. Leave out when it is 1. */
@@ -29,6 +33,8 @@ export interface Partition {
   maxTime: string;
   /** Jobs here may be stopped and requeued for higher priority work. */
   preemptable: boolean;
+  /** True when jobs here must name a GPU type. */
+  gpuTypeRequired?: boolean;
   /** True when nodes in this partition differ from each other. */
   mixedNodes?: boolean;
   notes?: string;
@@ -52,6 +58,17 @@ export interface Preset {
   /** Module names users commonly load. Shown as suggestions. */
   moduleHints: string[];
   notes?: string;
+  /** How the script asks for GPUs. gres (the default) writes --gres=gpu:N, and gpus-per-node writes --gpus-per-node=N. */
+  gpuFlag?: 'gres' | 'gpus-per-node';
+  /** The scheduler the cluster runs, when it is not Slurm. Such presets are offered under that scheduler. */
+  scheduler?: 'pbs';
+  /** PBS settings for clusters that run PBS Pro. */
+  pbs?: {
+    /** Jobs always get whole nodes, so the script asks only for a node count and spreads the chunks out. */
+    wholeNodes?: boolean;
+    /** Value for -l filesystems=, on clusters that make jobs name the file systems they use. */
+    filesystems?: string;
+  };
   /** Set for clusters on AWS, whose nodes are EC2 instances started on demand. */
   aws?: 'parallelcluster' | 'pcs';
   partitions: Partition[];

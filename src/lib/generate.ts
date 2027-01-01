@@ -81,7 +81,9 @@ export function generateLines(form: JobForm): ScriptLine[] {
   }
   if (form.gpus > 0) {
     const type = form.gpuType.trim();
-    directive('gres', 'gres', type ? `gpu:${type}:${form.gpus}` : `gpu:${form.gpus}`);
+    const count = type ? `${type}:${form.gpus}` : `${form.gpus}`;
+    if (getPreset(form.cluster).gpuFlag === 'gpus-per-node') directive('gres', 'gpus-per-node', count);
+    else directive('gres', 'gres', `gpu:${count}`);
   }
   directive('time', 'time', formatSlurmTime(toMinutes(form.days, form.hours, form.minutes)));
   if (form.arrayEnabled && form.arraySpec.trim()) directive('array', 'array', form.arraySpec.trim());
